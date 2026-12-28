@@ -1,0 +1,69 @@
+{
+  "name": "@tools-garage/mcp",
+  "version": "0.1.0",
+  "description": "Local, read-only Model Context Protocol (MCP) server that helps developers integrate Tools Garage (OIDC/PKCE, TG-Managed Keys, Seller Key Pool, Dynamic Fulfillment Webhooks) safely from Cursor, Claude Code, VS Code, Windsurf, or Antigravity.",
+  "license": "MIT",
+  "author": "Tools Garage",
+  "homepage": "https://toolsgarage.com/docs#setup-mode",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mohamed-Rajab-2112/tools-garage-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Mohamed-Rajab-2112/tools-garage-mcp/issues"
+  },
+  "keywords": [
+    "tools-garage",
+    "mcp",
+    "model-context-protocol",
+    "oauth",
+    "oidc",
+    "pkce",
+    "license-key",
+    "webhooks",
+    "cursor",
+    "claude-code",
+    "ai-tools"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=18.17.0"
+  },
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "tools-garage-mcp": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "prepack": "npm run build",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.14.0",
+    "tsup": "^8.4.0",
+    "typescript": "^5.8.2"
+  }
+}
