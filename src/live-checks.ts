@@ -17,7 +17,7 @@ export function isLocalhostUrl(urlStr: string): boolean {
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
 }
 
-export function signToolsGarageWebhook(
+export function signDimeStallWebhook(
   rawBody: string,
   secret: string,
   timestampSec = Math.floor(Date.now() / 1000)
@@ -159,7 +159,7 @@ export async function testFulfillmentWebhook(
     input.eventType ?? "purchase.provision_key";
   const allowRemote =
     input.allowRemote ??
-    process.env.TOOLS_GARAGE_ALLOW_REMOTE_WEBHOOK_TEST === "true";
+    process.env.DIMESTALL_ALLOW_REMOTE_WEBHOOK_TEST === "true";
 
   if (!allowRemote && !isLocalhostUrl(input.url)) {
     return {
@@ -177,7 +177,7 @@ export async function testFulfillmentWebhook(
           check: "localhost_safety_guard",
           passed: false,
           detail:
-            "Blocked for safety: test_fulfillment_webhook only sends requests to localhost / 127.0.0.1 / [::1] by default to prevent SSRF. Set TOOLS_GARAGE_ALLOW_REMOTE_WEBHOOK_TEST=true in your MCP environment only if you explicitly want to test a remote staging URL, or use Seller Console → Send Dry-Run Test.",
+            "Blocked for safety: test_fulfillment_webhook only sends requests to localhost / 127.0.0.1 / [::1] by default to prevent SSRF. Set DIMESTALL_ALLOW_REMOTE_WEBHOOK_TEST=true in your MCP environment only if you explicitly want to test a remote staging URL, or use Seller Console → Send Dry-Run Test.",
         },
       ],
     };
@@ -249,22 +249,22 @@ export async function testFulfillmentWebhook(
       createdAt: nowIso,
       data: {
         toolSlug,
-        message: "Tools Garage local MCP webhook test",
+        message: "DimeStall local MCP webhook test",
       },
     };
   }
 
   const rawBody = JSON.stringify(payload);
-  const { signatureHeader } = signToolsGarageWebhook(rawBody, secret);
+  const { signatureHeader } = signDimeStallWebhook(rawBody, secret);
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    "X-ToolsGarage-Event": eventType,
-    "X-ToolsGarage-Delivery": eventId,
+    "X-DimeStall-Event": eventType,
+    "X-DimeStall-Delivery": eventId,
     ...(eventType === "purchase.provision_key"
-      ? { "X-ToolsGarage-Idempotency-Key": idempotencyKey }
+      ? { "X-DimeStall-Idempotency-Key": idempotencyKey }
       : {}),
-    "X-ToolsGarage-Signature": signatureHeader,
+    "X-DimeStall-Signature": signatureHeader,
   };
 
   const fetchImpl = input.fetchImpl ?? globalThis.fetch;
@@ -316,7 +316,7 @@ export async function testFulfillmentWebhook(
   checks.push({
     check: "latency_under_8s",
     passed: latencyPassed,
-    detail: `Responded in ${latencyMs}ms (Tools Garage enforces an 8000ms timeout).`,
+    detail: `Responded in ${latencyMs}ms (DimeStall enforces an 8000ms timeout).`,
   });
 
   if (eventType === "purchase.provision_key") {
@@ -423,7 +423,7 @@ export async function checkKeyPoolStatus(params: {
 }) {
   const apiKey = (
     params.sellerApiKey ??
-    process.env.TOOLS_GARAGE_SELLER_API_KEY ??
+    process.env.DIMESTALL_SELLER_API_KEY ??
     ""
   ).trim();
 
@@ -432,7 +432,7 @@ export async function checkKeyPoolStatus(params: {
       ok: false,
       error: "SELLER_API_KEY_NOT_SET",
       message:
-        "TOOLS_GARAGE_SELLER_API_KEY is not set in the MCP server environment. For safety, this MCP reads Seller API keys strictly from your local environment variable rather than accepting raw secrets in tool prompts.",
+        "DIMESTALL_SELLER_API_KEY is not set in the MCP server environment. For safety, this MCP reads Seller API keys strictly from your local environment variable rather than accepting raw secrets in tool prompts.",
     };
   }
 
@@ -468,7 +468,7 @@ export async function checkKeyPoolStatus(params: {
       ok: false,
       httpStatus: res.status,
       error: data.error || "KEY_POOL_REQUEST_FAILED",
-      message: `Tools Garage returned HTTP ${res.status}. Verify your Seller API key has 'keys:read' scope and belongs to "${slug}".`,
+      message: `DimeStall returned HTTP ${res.status}. Verify your Seller API key has 'keys:read' scope and belongs to "${slug}".`,
     };
   }
 

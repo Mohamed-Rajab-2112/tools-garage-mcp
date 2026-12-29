@@ -42,7 +42,7 @@ export function validateIntegrationConfig(
       severity: "error",
       code: "MOBILE_STORE_COMPLIANCE_VIOLATION",
       message: `Platform "${input.platform}" cannot use "${input.path}" for Google Play or Apple App Store releases.`,
-      fix: 'Switch to path "oidc" (Sign in with Tools Garage via OIDC + PKCE) and remove manual license-key inputs.',
+      fix: 'Switch to path "oidc" (Sign in with DimeStall via OIDC + PKCE) and remove manual license-key inputs.',
     });
   }
 
@@ -52,7 +52,7 @@ export function validateIntegrationConfig(
       severity: "warning",
       code: "MISSING_CLIENT_ID",
       message: "No clientId / toolSlug was provided.",
-      fix: "Pass your app's Tools Garage URL slug or immutable OAuth Client ID from Seller Console.",
+      fix: "Pass your app's DimeStall URL slug or immutable OAuth Client ID from Seller Console.",
     });
   } else {
     const cid = input.clientId.trim();
@@ -122,7 +122,7 @@ export function validateIntegrationConfig(
             code: "LOOPBACK_REDIRECT_NOTE",
             message: `Loopback redirect URI "${uri}" is valid for local development or native RFC 8252 apps.`,
             fix: parsed.port
-              ? "Because a port is specified, Tools Garage enforces an exact port match. Omit the port (e.g. http://127.0.0.1/callback) if your desktop app picks an ephemeral port."
+              ? "Because a port is specified, DimeStall enforces an exact port match. Omit the port (e.g. http://127.0.0.1/callback) if your desktop app picks an ephemeral port."
               : "Portless loopback allows any ephemeral port on this exact host and path. Also remember not to mix localhost and 127.0.0.1 in browser localStorage.",
           });
         }
@@ -132,7 +132,7 @@ export function validateIntegrationConfig(
             severity: "warning",
             code: "TRAILING_SLASH_REDIRECT_URI",
             message: `Redirect URI "${uri}" has a trailing slash.`,
-            fix: "Tools Garage compares redirect URIs verbatim — make sure your app code and Seller Console allowlist match character-for-character.",
+            fix: "DimeStall compares redirect URIs verbatim — make sure your app code and Seller Console allowlist match character-for-character.",
           });
         }
       }
@@ -186,7 +186,7 @@ export function validateIntegrationConfig(
         severity: "error",
         code: "INVALID_WEBHOOK_URL",
         message: `Webhook URL "${input.webhookUrl}" is not a valid URL.`,
-        fix: "Use a full HTTPS URL such as https://api.myapp.com/toolsgarage/fulfill.",
+        fix: "Use a full HTTPS URL such as https://api.myapp.com/dimestall/fulfill.",
       });
     }
 
@@ -223,12 +223,12 @@ export function validateIntegrationConfig(
     const code = input.codeSnippet;
 
     // Hardcoded secrets
-    if (/\b(whsec_[A-Za-z0-9_-]{8,}|tg_sk_[A-Za-z0-9_-]{8,})\b/.test(code)) {
+    if (/\b(whsec_[A-Za-z0-9_-]{8,}|ds_sk_[A-Za-z0-9_-]{8,})\b/.test(code)) {
       findings.push({
         severity: "error",
         code: "HARDCODED_SECRET_DETECTED",
-        message: "Detected what looks like a hardcoded Tools Garage secret (whsec_... or tg_sk_...) in source code.",
-        fix: "Move secrets immediately to environment variables (process.env.TG_WEBHOOK_SECRET / TG_FULFILLMENT_SECRET / TG_SELLER_API_KEY) and rotate any leaked secret in Seller Console.",
+        message: "Detected what looks like a hardcoded DimeStall secret (whsec_... or ds_sk_...) in source code.",
+        fix: "Move secrets immediately to environment variables (process.env.DS_WEBHOOK_SECRET / DS_FULFILLMENT_SECRET / DS_SELLER_API_KEY) and rotate any leaked secret in Seller Console.",
       });
     }
 
@@ -238,7 +238,7 @@ export function validateIntegrationConfig(
         severity: "error",
         code: "WRONG_TOKEN_ENDPOINT_PATH",
         message: "Found '/oauth/token' without '/api/v1' prefix.",
-        fix: "Tools Garage token endpoint is POST /api/v1/oauth/token (authorize page is /oauth/authorize).",
+        fix: "DimeStall token endpoint is POST /api/v1/oauth/token (authorize page is /oauth/authorize).",
       });
     }
     if (
@@ -249,7 +249,7 @@ export function validateIntegrationConfig(
         severity: "error",
         code: "WRONG_ENTITLEMENTS_ENDPOINT_PATH",
         message: "Found '/entitlements/check' without '/api/v1' prefix.",
-        fix: "Tools Garage live entitlement endpoint is GET /api/v1/entitlements/check.",
+        fix: "DimeStall live entitlement endpoint is GET /api/v1/entitlements/check.",
       });
     }
     if (
@@ -260,7 +260,7 @@ export function validateIntegrationConfig(
         severity: "error",
         code: "WRONG_LICENSE_ENDPOINT_PATH",
         message: "Found '/licenses/verify' without '/api/v1' prefix.",
-        fix: "Tools Garage license verification endpoint is POST /api/v1/licenses/verify.",
+        fix: "DimeStall license verification endpoint is POST /api/v1/licenses/verify.",
       });
     }
 
@@ -281,7 +281,7 @@ export function validateIntegrationConfig(
 
     // Express raw-body check
     if (
-      /(verifyWebhook|x-toolsgarage-signature)/i.test(code) &&
+      /(verifyWebhook|x-dimestall-signature)/i.test(code) &&
       /express\s*\(/i.test(code) &&
       !/express\.raw\s*\(/.test(code)
     ) {
@@ -333,7 +333,7 @@ export function validateIntegrationConfig(
 
   const summary =
     status === "pass"
-      ? "All checked Tools Garage integration rules passed with no errors or warnings."
+      ? "All checked DimeStall integration rules passed with no errors or warnings."
       : `Audit finished with ${errorCount} error(s) and ${warnCount} warning(s).`;
 
   return { status, summary, findings };

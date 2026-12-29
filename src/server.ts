@@ -20,10 +20,10 @@ import {
 } from "./templates.js";
 import { validateIntegrationConfig } from "./validators.js";
 
-export interface ToolsGarageMcpServerOptions {
-  /** Default Tools Garage issuer origin (defaults to TOOLS_GARAGE_ISSUER or https://toolsgarage.com). */
+export interface DimeStallMcpServerOptions {
+  /** Default DimeStall issuer origin (defaults to DIMESTALL_ISSUER or https://dimestall.com). */
   issuer?: string;
-  /** Optional Seller API key override for testing (otherwise read strictly from process.env.TOOLS_GARAGE_SELLER_API_KEY). */
+  /** Optional Seller API key override for testing (otherwise read strictly from process.env.DIMESTALL_SELLER_API_KEY). */
   sellerApiKey?: string;
   /** Allow test_fulfillment_webhook to target non-localhost URLs (defaults to false for SSRF safety). */
   allowRemoteWebhookTest?: boolean;
@@ -48,7 +48,7 @@ const PLATFORM_ENUM = z.enum([
 
 const PATH_ENUM = z.enum([
   "oidc",
-  "tg_managed",
+  "ds_managed",
   "seller_key_pool",
   "dynamic_fulfillment",
 ]);
@@ -101,8 +101,8 @@ function jsonContent(payload: unknown) {
   };
 }
 
-export function createToolsGarageMcpServer(
-  options: ToolsGarageMcpServerOptions = {}
+export function createDimeStallMcpServer(
+  options: DimeStallMcpServerOptions = {}
 ): McpServer {
   const defaultIssuer = normalizeIssuer(options.issuer);
   const fetchImpl = options.fetch;
@@ -119,7 +119,7 @@ export function createToolsGarageMcpServer(
         prompts: {},
       },
       instructions:
-        "Tools Garage Setup Assistant (read-only local MCP). Always inspect the developer's project first, recommend a compliant integration method (Android/iOS mobile store apps MUST use Sign in with Tools Garage via OIDC), generate copy-ready code, and let the user review every file edit in their IDE. Never hardcode secrets.",
+        "DimeStall Setup Assistant (read-only local MCP). Always inspect the developer's project first, recommend a compliant integration method (Android/iOS mobile store apps MUST use Sign in with DimeStall via OIDC), generate copy-ready code, and let the user review every file edit in their IDE. Never hardcode secrets.",
     }
   );
 
@@ -130,9 +130,9 @@ export function createToolsGarageMcpServer(
   server.registerTool(
     "recommend_integration_path",
     {
-      title: "Recommend Tools Garage Integration Path",
+      title: "Recommend DimeStall Integration Path",
       description:
-        "Offline read-only advisor. Given a project's platform and licensing setup, recommends the best store-compliant Tools Garage integration method (Sign in with Tools Garage OIDC, Managed License Keys, Seller Key Pool, or Dynamic Fulfillment Webhooks).",
+        "Offline read-only advisor. Given a project's platform and licensing setup, recommends the best store-compliant DimeStall integration method (Sign in with DimeStall OIDC, Managed License Keys, Seller Key Pool, or Dynamic Fulfillment Webhooks).",
       inputSchema: {
         platform: PLATFORM_ENUM.describe(
           "Target app platform (e.g. nextjs, react, android, ios, flutter, electron, tauri, chrome_extension, desktop_cli, backend_api, existing_keys)."
@@ -162,7 +162,7 @@ export function createToolsGarageMcpServer(
         issuer: z
           .string()
           .optional()
-          .describe("Optional Tools Garage origin (defaults to https://toolsgarage.com)."),
+          .describe("Optional DimeStall origin (defaults to https://dimestall.com)."),
       },
       annotations: {
         readOnlyHint: true,
@@ -183,12 +183,12 @@ export function createToolsGarageMcpServer(
   server.registerTool(
     "generate_integration_plan",
     {
-      title: "Generate Tailored Tools Garage Setup Plan & Code",
+      title: "Generate Tailored DimeStall Setup Plan & Code",
       description:
         "Offline read-only code generator. Produces copy-ready files, install commands, .env variables, Seller Console steps, and verification checklists for a chosen integration path and framework (never modifies files on disk).",
       inputSchema: {
         path: PATH_ENUM.describe(
-          "Integration path: oidc | tg_managed | seller_key_pool | dynamic_fulfillment."
+          "Integration path: oidc | ds_managed | seller_key_pool | dynamic_fulfillment."
         ),
         framework: FRAMEWORK_ENUM.describe(
           "Target framework/runtime (e.g. nextjs_app_router, react_vite, node_express, python_fastapi, chrome_mv3, electron, tauri, android_kotlin, ios_swift, flutter, python_cli, curl_http)."
@@ -196,7 +196,7 @@ export function createToolsGarageMcpServer(
         clientId: z
           .string()
           .optional()
-          .describe("Your Tools Garage app slug or OAuth Client ID (defaults to 'your-app-slug')."),
+          .describe("Your DimeStall app slug or OAuth Client ID (defaults to 'your-app-slug')."),
         redirectUri: z
           .string()
           .optional()
@@ -205,7 +205,7 @@ export function createToolsGarageMcpServer(
           .boolean()
           .optional()
           .describe(
-            "When true with OIDC sign-in, also includes @tools-garage/server JWKS & webhook verification boilerplate."
+            "When true with OIDC sign-in, also includes @dimestall/server JWKS & webhook verification boilerplate."
           ),
         includeEmailScope: z
           .boolean()
@@ -214,7 +214,7 @@ export function createToolsGarageMcpServer(
         issuer: z
           .string()
           .optional()
-          .describe("Optional Tools Garage origin (defaults to https://toolsgarage.com)."),
+          .describe("Optional DimeStall origin (defaults to https://dimestall.com)."),
       },
       annotations: {
         readOnlyHint: true,
@@ -235,11 +235,11 @@ export function createToolsGarageMcpServer(
   server.registerTool(
     "validate_integration_config",
     {
-      title: "Audit Tools Garage Config & Code",
+      title: "Audit DimeStall Config & Code",
       description:
         "Offline read-only static auditor. Checks mobile store compliance, OAuth redirect URI rules, webhook HTTPS rules, scope consistency, hardcoded secrets, React Strict Mode callback guards, Express raw-body handling, and exact API paths.",
       inputSchema: {
-        path: PATH_ENUM.describe("Chosen Tools Garage integration path."),
+        path: PATH_ENUM.describe("Chosen DimeStall integration path."),
         platform: PLATFORM_ENUM.optional().describe("Target platform for compliance checks."),
         clientId: z.string().optional().describe("Configured clientId / toolSlug."),
         redirectUris: z
@@ -277,15 +277,15 @@ export function createToolsGarageMcpServer(
   server.registerTool(
     "get_api_reference",
     {
-      title: "Get Authoritative Tools Garage API Reference",
+      title: "Get Authoritative DimeStall API Reference",
       description:
-        "Offline read-only reference lookup. Returns exact Tools Garage endpoints, JSON schemas, HMAC signature formulas, SDK methods, error codes, or store compliance rules so the assistant never guesses.",
+        "Offline read-only reference lookup. Returns exact DimeStall endpoints, JSON schemas, HMAC signature formulas, SDK methods, error codes, or store compliance rules so the assistant never guesses.",
       inputSchema: {
         topic: API_TOPIC_ENUM.describe("Reference topic to retrieve."),
         issuer: z
           .string()
           .optional()
-          .describe("Optional Tools Garage origin (defaults to https://toolsgarage.com)."),
+          .describe("Optional DimeStall origin (defaults to https://dimestall.com)."),
       },
       annotations: {
         readOnlyHint: true,
@@ -310,12 +310,12 @@ export function createToolsGarageMcpServer(
     {
       title: "Verify Live OIDC Discovery & JWKS",
       description:
-        "Opt-in live read-only HTTP GET check. Fetches /.well-known/openid-configuration and /.well-known/jwks.json from Tools Garage (or your local dev instance) to verify connectivity and active RS256 signing keys.",
+        "Opt-in live read-only HTTP GET check. Fetches /.well-known/openid-configuration and /.well-known/jwks.json from DimeStall (or your local dev instance) to verify connectivity and active RS256 signing keys.",
       inputSchema: {
         issuer: z
           .string()
           .optional()
-          .describe("Tools Garage origin to check (defaults to https://toolsgarage.com)."),
+          .describe("DimeStall origin to check (defaults to https://dimestall.com)."),
       },
       annotations: {
         readOnlyHint: true,
@@ -338,18 +338,18 @@ export function createToolsGarageMcpServer(
     {
       title: "Test Local Fulfillment / Refund Webhook",
       description:
-        "Opt-in local webhook dry-run tester. Sends a genuine HMAC-SHA256 signed Tools Garage event (purchase.provision_key, purchase.refunded, purchase.completed, or webhook.test) to your local dev server (localhost / 127.0.0.1 only by default) and validates HTTP 200, <8s latency, and JSON schema.",
+        "Opt-in local webhook dry-run tester. Sends a genuine HMAC-SHA256 signed DimeStall event (purchase.provision_key, purchase.refunded, purchase.completed, or webhook.test) to your local dev server (localhost / 127.0.0.1 only by default) and validates HTTP 200, <8s latency, and JSON schema.",
       inputSchema: {
         url: z
           .string()
           .describe(
-            "Local webhook URL to test (must be localhost / 127.0.0.1 / [::1] unless TOOLS_GARAGE_ALLOW_REMOTE_WEBHOOK_TEST=true)."
+            "Local webhook URL to test (must be localhost / 127.0.0.1 / [::1] unless DIMESTALL_ALLOW_REMOTE_WEBHOOK_TEST=true)."
           ),
         webhookSecret: z
           .string()
           .optional()
           .describe(
-            "Local test signing secret matching your dev server's TG_FULFILLMENT_SECRET (defaults to a synthetic test secret if omitted)."
+            "Local test signing secret matching your dev server's DS_FULFILLMENT_SECRET (defaults to a synthetic test secret if omitted)."
           ),
         eventType: WEBHOOK_EVENT_ENUM.optional().describe(
           "Event to simulate (default: purchase.provision_key)."
@@ -389,19 +389,19 @@ export function createToolsGarageMcpServer(
     {
       title: "Test Managed License Key Verification",
       description:
-        "Opt-in live API test. Calls POST /api/v1/licenses/verify with a test license key, toolSlug, and deviceId to verify your Managed License Keys (tg_managed) integration end-to-end.",
+        "Opt-in live API test. Calls POST /api/v1/licenses/verify with a test license key, toolSlug, and deviceId to verify your Managed License Keys (ds_managed) integration end-to-end.",
       inputSchema: {
-        toolSlug: z.string().describe("Your Tools Garage app URL slug."),
+        toolSlug: z.string().describe("Your DimeStall app URL slug."),
         licenseKey: z
           .string()
-          .describe("TG-XXXX-XXXX-XXXX-XXXX license key to verify."),
+          .describe("DS-XXXX-XXXX-XXXX-XXXX license key to verify."),
         deviceId: z
           .string()
           .describe("Test device identifier (e.g. dev-machine-test-1)."),
         issuer: z
           .string()
           .optional()
-          .describe("Optional Tools Garage origin (defaults to https://toolsgarage.com)."),
+          .describe("Optional DimeStall origin (defaults to https://dimestall.com)."),
       },
       annotations: {
         readOnlyHint: false,
@@ -425,13 +425,13 @@ export function createToolsGarageMcpServer(
     {
       title: "Check Seller Key Pool Stock (Read-Only)",
       description:
-        "Opt-in live read-only check. Inspects available, assigned, and refunded key counts for your Seller Key Pool using TOOLS_GARAGE_SELLER_API_KEY from your local MCP environment (never accepts raw API keys in prompts).",
+        "Opt-in live read-only check. Inspects available, assigned, and refunded key counts for your Seller Key Pool using DIMESTALL_SELLER_API_KEY from your local MCP environment (never accepts raw API keys in prompts).",
       inputSchema: {
-        toolSlug: z.string().describe("Your Tools Garage app URL slug."),
+        toolSlug: z.string().describe("Your DimeStall app URL slug."),
         issuer: z
           .string()
           .optional()
-          .describe("Optional Tools Garage origin (defaults to https://toolsgarage.com)."),
+          .describe("Optional DimeStall origin (defaults to https://dimestall.com)."),
       },
       annotations: {
         readOnlyHint: true,
@@ -463,28 +463,28 @@ export function createToolsGarageMcpServer(
   }> = [
     {
       name: "docs-overview",
-      uri: "toolsgarage://docs/overview",
-      title: "Tools Garage Integration Overview & Compliance",
+      uri: "dimestall://docs/overview",
+      title: "DimeStall Integration Overview & Compliance",
       description:
-        "Integration methods comparison, mobile store compliance rules, and @tools-garage/mcp safety model.",
+        "Integration methods comparison, mobile store compliance rules, and @dimestall/mcp safety model.",
     },
     {
       name: "docs-oidc-and-sdks",
-      uri: "toolsgarage://docs/oidc-and-sdks",
+      uri: "dimestall://docs/oidc-and-sdks",
       title: "OIDC + PKCE Endpoints & Official SDK Reference",
       description:
-        "Complete OIDC endpoints, live entitlement checks, @tools-garage/auth, @tools-garage/server, and error codes.",
+        "Complete OIDC endpoints, live entitlement checks, @dimestall/auth, @dimestall/server, and error codes.",
     },
     {
       name: "docs-licenses-and-key-pool",
-      uri: "toolsgarage://docs/licenses-and-key-pool",
+      uri: "dimestall://docs/licenses-and-key-pool",
       title: "Managed License Keys & Seller Key Pool Reference",
       description:
-        "Managed License Keys (tg_managed) verification API and Seller Key Pool (seller_key_pool) CSV vault & CI/CD API.",
+        "Managed License Keys (ds_managed) verification API and Seller Key Pool (seller_key_pool) CSV vault & CI/CD API.",
     },
     {
       name: "docs-webhooks-and-fulfillment",
-      uri: "toolsgarage://docs/webhooks-and-fulfillment",
+      uri: "dimestall://docs/webhooks-and-fulfillment",
       title: "Dynamic Fulfillment & Lifecycle Webhooks",
       description:
         "Dynamic Fulfillment Webhooks purchase.provision_key contract, HMAC-SHA256 verification formula, and 48h purchase.refunded revocation.",
@@ -517,16 +517,16 @@ export function createToolsGarageMcpServer(
   // ---------------------------------------------------------------------------
 
   server.registerPrompt(
-    "setup-tools-garage",
+    "setup-dimestall",
     {
-      title: "Guided Tools Garage Setup",
+      title: "Guided DimeStall Setup",
       description:
         "Inspects the current project, recommends the right store-compliant integration path, generates tailored code, and audits the setup before asking the developer to approve edits.",
       argsSchema: {
         clientId: z
           .string()
           .optional()
-          .describe("Optional Tools Garage app slug / OAuth Client ID."),
+          .describe("Optional DimeStall app slug / OAuth Client ID."),
         preferredPath: PATH_ENUM.optional().describe(
           "Optional preferred integration path if already decided."
         ),
@@ -539,8 +539,8 @@ export function createToolsGarageMcpServer(
           content: {
             type: "text" as const,
             text: [
-              "Help me integrate Tools Garage into this project safely and cleanly.",
-              clientId ? `My Tools Garage app slug / clientId is: ${clientId}` : "",
+              "Help me integrate DimeStall into this project safely and cleanly.",
+              clientId ? `My DimeStall app slug / clientId is: ${clientId}` : "",
               preferredPath ? `My preferred integration path is: ${preferredPath}` : "",
               "",
               "Please follow this workflow:",
@@ -560,16 +560,16 @@ export function createToolsGarageMcpServer(
   );
 
   server.registerPrompt(
-    "audit-tools-garage-integration",
+    "audit-dimestall-integration",
     {
-      title: "Audit Existing Tools Garage Integration",
+      title: "Audit Existing DimeStall Integration",
       description:
-        "Reviews the current codebase's Tools Garage integration for security, store compliance, React Strict Mode callback bugs, raw-body HMAC verification, and 48-hour refund handling.",
+        "Reviews the current codebase's DimeStall integration for security, store compliance, React Strict Mode callback bugs, raw-body HMAC verification, and 48-hour refund handling.",
       argsSchema: {
         clientId: z
           .string()
           .optional()
-          .describe("Optional Tools Garage app slug / OAuth Client ID."),
+          .describe("Optional DimeStall app slug / OAuth Client ID."),
       },
     },
     async ({ clientId }) => ({
@@ -579,11 +579,11 @@ export function createToolsGarageMcpServer(
           content: {
             type: "text" as const,
             text: [
-              "Audit my project's existing Tools Garage integration for bugs, security risks, and store compliance.",
+              "Audit my project's existing DimeStall integration for bugs, security risks, and store compliance.",
               clientId ? `App slug / clientId: ${clientId}` : "",
               "",
               "Steps:",
-              "1. Locate all files referencing Tools Garage, `@tools-garage/auth`, `@tools-garage/server`, OIDC callbacks, license key checks, or `x-toolsgarage-signature` webhooks.",
+              "1. Locate all files referencing DimeStall, `@dimestall/auth`, `@dimestall/server`, OIDC callbacks, license key checks, or `x-dimestall-signature` webhooks.",
               "2. Call `validate_integration_config` with the detected platform, path, redirect URIs / webhook URL, and relevant code snippets.",
               "3. Cross-check against `get_api_reference` for any subtle contract mismatches (48h refund revocation, `dryRun: true`, `idempotencyKey`, React Strict Mode `useRef`, raw body capture).",
               "4. Report findings prioritized by severity with concrete fixes.",
@@ -597,16 +597,16 @@ export function createToolsGarageMcpServer(
   );
 
   server.registerPrompt(
-    "test-tools-garage-webhook",
+    "test-dimestall-webhook",
     {
       title: "Test Local Dynamic Fulfillment / Refund Webhook",
       description:
-        "Sends signed dry-run Tools Garage events to your local server and verifies HTTP status, <8s latency, HMAC verification, and JSON schema.",
+        "Sends signed dry-run DimeStall events to your local server and verifies HTTP status, <8s latency, HMAC verification, and JSON schema.",
       argsSchema: {
         localUrl: z
           .string()
-          .describe("Local webhook endpoint URL (e.g. http://localhost:3000/api/toolsgarage/fulfill)."),
-        toolSlug: z.string().optional().describe("Your Tools Garage app slug."),
+          .describe("Local webhook endpoint URL (e.g. http://localhost:3000/api/dimestall/fulfill)."),
+        toolSlug: z.string().optional().describe("Your DimeStall app slug."),
       },
     },
     async ({ localUrl, toolSlug }) => ({
@@ -616,11 +616,11 @@ export function createToolsGarageMcpServer(
           content: {
             type: "text" as const,
             text: [
-              `Test my local Tools Garage webhook endpoint at ${localUrl}.`,
+              `Test my local DimeStall webhook endpoint at ${localUrl}.`,
               toolSlug ? `App slug: ${toolSlug}` : "",
               "",
               "Steps:",
-              "1. Call `test_fulfillment_webhook` with `eventType: 'purchase.provision_key'` and `dryRun: true` (ask me for my local test secret if my dev server uses a specific `TG_FULFILLMENT_SECRET`).",
+              "1. Call `test_fulfillment_webhook` with `eventType: 'purchase.provision_key'` and `dryRun: true` (ask me for my local test secret if my dev server uses a specific `DS_FULFILLMENT_SECRET`).",
               "2. Also test `eventType: 'purchase.refunded'` to confirm my 48-hour refund revocation handler returns HTTP 200.",
               "3. Summarize every check (HMAC verification, latency < 8s, licenseKey schema) and suggest fixes if any check fails.",
             ]

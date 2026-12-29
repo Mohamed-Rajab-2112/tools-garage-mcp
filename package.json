@@ -1,19 +1,19 @@
 {
-  "name": "@tools-garage/mcp",
+  "name": "@dimestall/mcp",
   "version": "0.1.0",
-  "description": "Local, read-only Model Context Protocol (MCP) server that helps developers integrate Tools Garage (OIDC/PKCE, TG-Managed Keys, Seller Key Pool, Dynamic Fulfillment Webhooks) safely from Cursor, Claude Code, VS Code, Windsurf, or Antigravity.",
+  "description": "Local, read-only Model Context Protocol (MCP) server that helps developers integrate DimeStall (OIDC/PKCE, DS-Managed Keys, Seller Key Pool, Dynamic Fulfillment Webhooks) safely from Cursor, Claude Code, VS Code, Windsurf, or Antigravity.",
   "license": "MIT",
-  "author": "Tools Garage",
-  "homepage": "https://toolsgarage.com/docs#setup-mode",
+  "author": "DimeStall",
+  "homepage": "https://dimestall.com/docs#setup-mode",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Mohamed-Rajab-2112/tools-garage-mcp.git"
+    "url": "git+https://github.com/Mohamed-Rajab-2112/dimestall-mcp.git"
   },
   "bugs": {
-    "url": "https://github.com/Mohamed-Rajab-2112/tools-garage-mcp/issues"
+    "url": "https://github.com/Mohamed-Rajab-2112/dimestall-mcp/issues"
   },
   "keywords": [
-    "tools-garage",
+    "dimestall",
     "mcp",
     "model-context-protocol",
     "oauth",
@@ -33,7 +33,7 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "tools-garage-mcp": "./dist/cli.js"
+    "dimestall-mcp": "./dist/cli.js"
   },
   "exports": {
     ".": {

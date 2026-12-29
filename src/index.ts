@@ -1,6 +1,6 @@
 export {
-  createToolsGarageMcpServer,
-  type ToolsGarageMcpServerOptions,
+  createDimeStallMcpServer,
+  type DimeStallMcpServerOptions,
 } from "./server.js";
 export {
   DEFAULT_ISSUER,
@@ -31,7 +31,7 @@ export {
 } from "./validators.js";
 export {
   isLocalhostUrl,
-  signToolsGarageWebhook,
+  signDimeStallWebhook,
   verifyOidcDiscovery,
   testFulfillmentWebhook,
   verifyLicenseKeyTest,
