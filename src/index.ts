@@ -1,6 +1,8 @@
 export {
   createDimeStallMcpServer,
+  createDimeStallMcpServer as createDimestallMcpServer,
   type DimeStallMcpServerOptions,
+  type DimeStallMcpServerOptions as DimestallMcpServerOptions,
 } from "./server.js";
 export {
   DEFAULT_ISSUER,
