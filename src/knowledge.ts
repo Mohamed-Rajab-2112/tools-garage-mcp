@@ -101,7 +101,7 @@ Content-Type: application/json
 | \`403\` | \`false\` | \`INVALID_KEY\` | Key does not exist. |
 | \`403\` | \`false\` | \`TOOL_MISMATCH\` | Key belongs to a different app slug. |
 | \`403\` | \`false\` | \`REVOKED\` | Key was refunded within 48h or revoked by seller — lock Pro features. |
-| \`403\` | \`false\` | \`MAX_ACTIVATIONS_REACHED\` | Device limit reached; buyer can remove an old device in their DimeStall Wallet or ask the seller to reset slots. |
+| \`403\` | \`false\` | \`MAX_ACTIVATIONS_REACHED\` | Device limit reached; buyer can remove an old device in their DimeStall Library or ask the seller to reset slots. |
 | \`404\` | \`false\` | \`TOOL_NOT_FOUND\` | Unknown \`toolSlug\`. |
 
 ## Rate Limit & Caching
@@ -132,7 +132,7 @@ Ideal for zero-code setup via CSV upload in **Seller Console → Keys & Licensin
     case "fulfillment_webhook":
       return `# Dynamic Fulfillment Webhooks (\`seller_fulfillment_webhook\`)
 
-Before deducting buyer credits, DimeStall sends a synchronous signed \`POST\` to your HTTPS fulfillment URL with an **8-second timeout**.
+Before charging the buyer's payment method, DimeStall sends a synchronous signed \`POST\` to your HTTPS fulfillment URL with an **8-second timeout**.
 
 ## Request Headers
 - \`Content-Type: application/json\`
@@ -174,7 +174,7 @@ Compute \`HMAC-SHA256(secret, "\${t}.\${rawBody}")\` in lowercase hex and compar
 - \`redemptionUrl\` & \`instructions\`: optional per-purchase overrides.
 - **Dry-Run Support:** When \`dryRun === true\`, return a synthetic sample key without writing to your database.
 - **Idempotency:** Always key license minting on \`idempotencyKey\`.
-- **Safe Failure Rollback:** Timeouts (>8s) or non-2xx responses abort checkout cleanly (\`502 FULFILLMENT_UNAVAILABLE\`) with **zero buyer credits charged**.`;
+- **Safe Failure Rollback:** Timeouts (>8s) or non-2xx responses abort checkout cleanly (\`502 FULFILLMENT_UNAVAILABLE\`) with **zero charge to the buyer**.`;
 
     case "lifecycle_webhooks":
       return `# Lifecycle Webhooks (\`purchase.completed\`, \`purchase.refunded\`, \`webhook.test\`)
