@@ -1,6 +1,6 @@
 {
   "name": "@dimestall/mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local, read-only Model Context Protocol (MCP) server that helps developers integrate DimeStall (OIDC/PKCE, DS-Managed Keys, Seller Key Pool, Dynamic Fulfillment Webhooks) safely from Cursor, Claude Code, VS Code, Windsurf, or Antigravity.",
   "license": "MIT",
   "author": "DimeStall",
@@ -33,7 +33,7 @@
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
-    "dimestall-mcp": "./dist/cli.js"
+    "dimestall-mcp": "dist/cli.js"
   },
   "exports": {
     ".": {

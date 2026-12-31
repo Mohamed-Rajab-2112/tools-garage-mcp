@@ -387,6 +387,8 @@ export function generateIntegrationPlan(
 
     verificationChecklist.push(
       "Sign in using your own Seller account — DimeStall automatically grants ownershipSource: 'creator' so you can verify Pro unlock end-to-end while your app is in draft.",
+      "For free ($0) published apps, verify a fresh test buyer auto-claims on OAuth login with ownershipSource: 'free_claim' and unlocks immediately.",
+      "For paid apps on Web/Desktop/Extensions/Direct APKs, verify unlicensed login redirects once to validated purchaseUrl, does NOT loop on Back, shows 'Buy through Dimestall', and unlocks on return; for Google Play / Apple App Store builds, confirm purchaseUrl redirects and external Buy CTAs are strictly suppressed.",
       "Verify live entitlement re-check on launch (reflects instant 48-hour refunds).",
       "Run validate_integration_config on your final redirect URIs and code before deploying."
     );
@@ -435,11 +437,12 @@ export const dsAuth = createDimeStallAuth({
           },
           {
             suggestedPath: "src/components/DimeStallGate.tsx",
-            purpose: "React provider & Pro license gate UI",
+            purpose: "React provider & Pro license gate UI (with free auto-claim & Buy through Dimestall CTA)",
             language: "tsx",
             code: `"use client";
 
 import {
+  BuyOnDimeStallButton,
   DimeStallProvider,
   SignInWithDimeStallButton,
   useDimeStall,
@@ -457,8 +460,10 @@ function LicenseGate({ children }: { children: React.ReactNode }) {
     return (
       <div>
         <p>Signed in as @{user.username}, but no active license was found.</p>
+        {/* Free ($0) apps auto-claim on login; for paid Web/Desktop apps, offer checkout + auto-refresh on return */}
+        <BuyOnDimeStallButton />
         <button type="button" onClick={refreshEntitlement}>
-          Re-check license
+          Refresh License Status
         </button>
         <button type="button" onClick={signOut}>
           Sign out
@@ -477,7 +482,7 @@ function LicenseGate({ children }: { children: React.ReactNode }) {
 
 export function DimeStallGate({ children }: { children: React.ReactNode }) {
   return (
-    <DimeStallProvider client={dsAuth}>
+    <DimeStallProvider client={dsAuth} autoRefreshOnFocus>
       <LicenseGate>{children}</LicenseGate>
     </DimeStallProvider>
   );
@@ -486,7 +491,7 @@ export function DimeStallGate({ children }: { children: React.ReactNode }) {
           {
             suggestedPath: "src/app/auth/callback/page.tsx",
             purpose:
-              "Dedicated OAuth callback page with React Strict Mode useRef guard",
+              "Dedicated OAuth callback page with React Strict Mode useRef guard & one-shot paid checkout redirect",
             language: "tsx",
             code: `"use client";
 
@@ -504,8 +509,14 @@ export default function AuthCallbackPage() {
     if (started.current) return;
     started.current = true;
 
-    handleCallback()
-      .then((session) => router.replace(session.returnTo || "/dashboard"))
+    // Saves session first; if the app is paid & unlicensed, redirects once to Dimestall checkout
+    // (free apps auto-claim during OAuth login so session.entitlement.licensed is already true).
+    handleCallback(undefined, { redirectToPurchaseIfUnlicensed: true })
+      .then((session) => {
+        if (session.entitlement.licensed) {
+          router.replace(session.returnTo || "/dashboard");
+        }
+      })
       .catch(() => {
         /* Error is surfaced via useDimeStall().error */
       });
@@ -557,10 +568,12 @@ export function AuthCallback({ onDone }: { onDone: (path: string) => void }) {
     if (ran.current) return;
     ran.current = true;
 
-    handleCallback()
+    handleCallback(undefined, { redirectToPurchaseIfUnlicensed: true })
       .then((session) => {
-        window.history.replaceState({}, "", session.returnTo || "/");
-        onDone(session.returnTo || "/");
+        if (session.entitlement.licensed) {
+          window.history.replaceState({}, "", session.returnTo || "/");
+          onDone(session.returnTo || "/");
+        }
       })
       .catch(() => {});
   }, [handleCallback, onDone]);
@@ -594,8 +607,14 @@ export async function startSignIn() {
 
 export async function completeCallback() {
   try {
-    const session = await dsAuth.handleCallback();
-    window.history.replaceState({}, "", session.returnTo || "/");
+    // Saves session first; if paid & unlicensed, opens validated Dimestall checkout once.
+    // Free ($0) listings auto-claim during OAuth login (ownershipSource: "free_claim").
+    const session = await dsAuth.handleCallback(undefined, {
+      redirectToPurchaseIfUnlicensed: true,
+    });
+    if (session.entitlement.licensed) {
+      window.history.replaceState({}, "", session.returnTo || "/");
+    }
     return session;
   } catch (err) {
     if (err instanceof DimeStallAuthError) {
@@ -605,11 +624,15 @@ export async function completeCallback() {
   }
 }
 
-export async function isUserLicensed(): Promise<boolean> {
-  const { authenticated, licensed } = await dsAuth.getEntitlement({
+export async function checkLicenseOrPurchaseUrl() {
+  const { authenticated, licensed, entitlement } = await dsAuth.getEntitlement({
     forceRefresh: true,
   });
-  return authenticated && licensed;
+  return {
+    authenticated,
+    licensed,
+    purchaseUrl: authenticated && !licensed ? dsAuth.resolvePurchaseUrl(entitlement) : null,
+  };
 }`,
         });
         break;
@@ -653,7 +676,12 @@ export async function signInExtension(): Promise<boolean> {
   });
   if (!callbackUrl) throw new Error("Sign-in window closed.");
 
-  const session = await dsAuth.handleCallback(callbackUrl);
+  const session = await dsAuth.handleCallback(callbackUrl, {
+    redirectToPurchaseIfUnlicensed: true,
+    navigateToPurchase: (url) => {
+      void chrome.tabs.create({ url });
+    },
+  });
   return session.entitlement.licensed;
 }`,
           }
@@ -703,7 +731,11 @@ export async function signInDesktop() {
 }
 
 export async function finishDesktopSignIn(receivedCallbackUrl: string) {
-  const session = await dsAuth.handleCallback(receivedCallbackUrl);
+  // Saves session first; if paid & unlicensed, opens validated Dimestall checkout once in system browser.
+  const session = await dsAuth.handleCallback(receivedCallbackUrl, {
+    redirectToPurchaseIfUnlicensed: true,
+    navigateToPurchase: (url) => ${openCall},
+  });
   return session.entitlement.licensed;
 }`,
         });
@@ -746,7 +778,16 @@ fun startDimeStallSignIn(authService: AuthorizationService, launch: (android.con
 // After exchanging code for accessToken & refreshToken (store in EncryptedSharedPreferences):
 // GET ${issuer}/api/v1/entitlements/check
 // Authorization: Bearer <accessToken>
-// -> { "active": true, "toolSlug": "${clientId}", "ownershipSource": "purchase" }`,
+// Active (purchased, free auto-claimed, or creator):
+//   -> { "active": true, "toolSlug": "${clientId}", "ownershipSource": "purchase" | "free_claim" | "creator", "pricingType": "paid" | "free", "priceCents": 0, "currency": "USD", "purchaseUrl": null }
+// Unlicensed paid:
+//   -> { "active": false, ..., "pricingType": "paid", "priceCents": 999, "currency": "USD", "purchaseUrl": "${issuer}/checkout/${clientId}" }
+//
+// GOOGLE PLAY COMPLIANCE RULE:
+// - Play Store flavor (BuildConfig.IS_PLAY_DISTRIBUTION == true): IGNORE purchaseUrl completely
+//   (zero checkout redirect and zero "Buy through Dimestall" button; free auto-claim still works!).
+// - Direct APK flavor (!BuildConfig.IS_PLAY_DISTRIBUTION): You may open validated HTTPS purchaseUrl
+//   once after fresh sign-in, auto-refresh on ON_RESUME, and show "Buy through Dimestall" if they return without buying.`,
         });
         break;
       }
@@ -785,6 +826,8 @@ Future<bool> signInAndVerifyLicense() async {
   if (res.statusCode != 200) return false;
 
   final body = jsonDecode(res.body) as Map<String, dynamic>;
+  // Free ($0) apps auto-claim during OAuth login (active == true, ownershipSource == "free_claim").
+  // STORE RULE: In Google Play & Apple App Store builds, ignore body['purchaseUrl'] (never redirect to external web checkout or render Buy links).
   return body['active'] == true;
 }`,
         });
@@ -817,7 +860,9 @@ let authURL = URL(string:
 )!
 
 // 3. Parse ?code= from callbackURL -> POST ${issuer}/api/v1/oauth/token
-// 4. Persist refresh_token in Keychain -> check GET ${issuer}/api/v1/entitlements/check`,
+// 4. Persist refresh_token in Keychain -> check GET ${issuer}/api/v1/entitlements/check
+//    Free ($0) apps auto-claim on login (active: true, ownershipSource: "free_claim").
+//    App Store rule: ignore purchaseUrl in iOS App Store builds (no external checkout links or redirects).`,
         });
         break;
       }

@@ -1,7 +1,7 @@
 export const DEFAULT_ISSUER = "https://dimestall.com";
 
 export const MCP_SERVER_NAME = "@dimestall/mcp";
-export const MCP_SERVER_VERSION = "0.1.0";
+export const MCP_SERVER_VERSION = "0.2.0";
 
 export type ApiReferenceTopic =
   | "oidc_endpoints"
@@ -50,8 +50,9 @@ Issuer: \`${issuer}\`
 - \`access_token\` & \`id_token\` (RS256 JWT): **1 hour (3600s)**
 - \`refresh_token\` (opaque \`ds_rt_...\`): **30 days**, rotated on every refresh (single-flight lock required so parallel calls never replay an old refresh token)
 
-## Creator Self-Testing Tip
-While your app is in \`draft\` or live, signing in with your own Seller account automatically returns \`entitlement.licensed === true\` with \`ownershipSource: "creator"\`.`;
+## Free Auto-Claim & Creator Self-Testing
+- **Free ($0) listings:** When a signed-in user approves OAuth for a published free app they don't already own (and isn't revoked), Dimestall automatically claims a permanent \`$0\` license on their behalf (\`ownershipSource: "free_claim"\`) so they unlock immediately with zero extra steps — compliant across Web, Desktop, Extensions, Google Play, and Apple App Store.
+- **Creator Self-Testing Tip:** While your app is in \`draft\` or live, signing in with your own Seller account automatically returns \`entitlement.licensed === true\` with \`ownershipSource: "creator"\`.`;
 
     case "entitlements":
       return `# Live Entitlement Verification
@@ -61,7 +62,7 @@ GET ${issuer}/api/v1/entitlements/check
 Authorization: Bearer <access_token>
 \`\`\`
 
-## Example 200 OK Response
+## Example 200 OK Response (Licensed — Purchase / Free Auto-Claim / Creator)
 \`\`\`json
 {
   "active": true,
@@ -72,9 +73,40 @@ Authorization: Bearer <access_token>
   "ownershipSource": "purchase",
   "purchasedAt": "2026-12-28T12:00:00.000Z",
   "checkedAt": "2026-12-28T14:00:00.000Z",
-  "entitlementToken": "..."
+  "entitlementToken": "...",
+  "pricingType": "paid",
+  "priceCents": 999,
+  "currency": "USD",
+  "purchaseUrl": null
 }
 \`\`\`
+- For auto-claimed free listings: \`"active": true\`, \`"ownershipSource": "free_claim"\`, \`"pricingType": "free"\`, \`"priceCents": 0\`, \`"currency": "USD"\`, \`"purchaseUrl": null\`.
+
+## Example 200 OK Response (Unlicensed Paid App)
+\`\`\`json
+{
+  "active": false,
+  "toolId": "0194...",
+  "toolSlug": "your-app-slug",
+  "toolTitle": "My App",
+  "licenseType": null,
+  "ownershipSource": null,
+  "purchasedAt": null,
+  "checkedAt": "2026-12-28T14:00:00.000Z",
+  "entitlementToken": null,
+  "pricingType": "paid",
+  "priceCents": 999,
+  "currency": "USD",
+  "purchaseUrl": "${issuer}/checkout/your-app-slug"
+}
+\`\`\`
+
+## Post-Login Unlicensed Flow (Hybrid Store-Compliant Pattern)
+- **Dimestall Server:** Auto-claims published free (\`$0\`) apps during OAuth approval/token exchange; **never** forces a checkout redirect mid-OAuth (preserving Google Play & Apple App Store compliance).
+- **Web, Desktop, Chrome Extensions, & Direct Android APKs (non-Store):**
+  1. After saving the OAuth session on fresh login, if \`!active && pricingType === "paid"\` and \`purchaseUrl\` is valid HTTPS on the configured Dimestall host, trigger a **one-shot** redirect to \`purchaseUrl\`.
+  2. When the user returns (window focus / \`ON_RESUME\`), re-call \`GET /api/v1/entitlements/check\`: if they purchased, unlock immediately; if they did not purchase, stay signed in (**never loop**) and render a primary **"Buy through Dimestall"** button alongside **"Refresh License Status"** and **"Sign Out"**.
+- **Google Play & Apple App Store Binaries:** Strictly ignore \`purchaseUrl\` (suppress BOTH the external checkout redirect AND any external Buy button) — keep only existing-account sign-in, free auto-claim, and manual Refresh License Status (unless using native Google Play / Apple In-App Purchase billing).
 
 ## Offline vs. Live Checks
 - **Offline (Zero Latency):** Verify the RS256 JWT locally via \`${issuer}/.well-known/jwks.json\` (or \`dsServer.verifyToken()\`) and inspect \`claims.ds_entitlement?.licensed\`.
@@ -227,16 +259,17 @@ Signed message: \`"\${t}.\${rawBody}"\` with your signing secret (\`whsec_...\`)
 Install: \`npm install @dimestall/auth\` (Node 18+ / modern browsers, 0 runtime deps, dual ESM/CJS).
 
 ## Entry Points
-- \`@dimestall/auth\`: \`createDimeStallAuth\`, \`DimeStallAuthClient\`, \`verifyLicenseKey\`, \`DimeStallAuthError\`, \`createMemoryStorage\`, \`createBrowserStorage\`, \`createChromeStorageAdapter\`.
-- \`@dimestall/auth/react\`: \`DimeStallProvider\`, \`useDimeStall\`, \`SignInWithDimeStallButton\` (all marked \`"use client"\`).
+- \`@dimestall/auth\`: \`createDimeStallAuth\`, \`DimeStallAuthClient\`, \`verifyLicenseKey\`, \`formatEntitlementPrice\`, \`isEntitlementExplicitlyFree\`, \`isSafeDimestallPurchaseUrl\`, \`DimeStallAuthError\`, \`createMemoryStorage\`, \`createBrowserStorage\`, \`createChromeStorageAdapter\`.
+- \`@dimestall/auth/react\`: \`DimeStallProvider\`, \`useDimeStall\`, \`SignInWithDimeStallButton\`, \`BuyOnDimeStallButton\` (all marked \`"use client"\`).
 
 ## Core Methods
 - \`dsAuth.signIn({ returnTo?, scopes?, prompt?, redirect?, navigate? })\`
-- \`dsAuth.handleCallback(callbackUrl?)\`
+- \`dsAuth.handleCallback(callbackUrl?, { redirectToPurchaseIfUnlicensed?, navigateToPurchase? }?)\` (opt-in one-shot checkout redirect for non-Store apps after saving session)
+- \`dsAuth.resolvePurchaseUrl(entitlement?)\` (validated Dimestall checkout URL for unlicensed paid apps; \`null\` when licensed or free — never use in Play/App Store binaries)
 - \`dsAuth.getSession()\`
 - \`dsAuth.getAccessToken()\` (auto-refreshes within 60s with single-flight lock)
 - \`dsAuth.refreshSession()\`
-- \`dsAuth.getEntitlement({ forceRefresh?: boolean })\` (live by default!)
+- \`dsAuth.getEntitlement({ forceRefresh?: boolean })\` (live by default; includes \`ownershipSource: "purchase" | "free_claim" | "creator" | null\`, \`pricingType\`, \`priceCents\`, \`currency\`, \`purchaseUrl\`)
 - \`dsAuth.verifyLicenseKey({ licenseKey, deviceId, toolSlug? })\`
 - \`dsAuth.onAuthStateChange(listener)\`
 - \`dsAuth.signOut()\` (revokes tokens + clears storage)`;
@@ -261,10 +294,12 @@ Install: \`npm install @dimestall/server\` (Node 18.17+, 0 runtime deps, dual ES
       return `# Mobile Store & Platform Compliance Rules
 
 > **STRICT RULE (Google Play & Apple App Store):**
-> Native **Android** (Google Play) and **iOS** (Apple App Store) binaries must **NEVER** include manual license-key text inputs or external checkout links.
+> Native **Android** (Google Play) and **iOS** (Apple App Store) binaries must **NEVER** include manual license-key text inputs, external checkout redirects, or external "Buy through Dimestall" links.
 >
-> - **Android / iOS / Flutter mobile store builds:** MUST use **Sign in with DimeStall (OIDC + PKCE)** via \`net.openid:appauth\`, \`ASWebAuthenticationSession\`, or \`flutter_appauth\`.
-> - **Web, Desktop (Electron/Tauri/.NET/Python), CLI, Plugins, and Browser Extensions:** May use **Sign in with DimeStall (OIDC)**, **Managed License Keys (\`ds_managed\`)**, **Seller Key Pool (\`seller_key_pool\`)**, or **Dynamic Fulfillment Webhooks (\`seller_fulfillment_webhook\`)**.
+> - **Free ($0) apps (all platforms including Play & App Store):** Dimestall auto-claims a permanent \`$0\` license on OAuth login (\`ownershipSource: "free_claim"\`), unlocking immediately with zero payment flow — 100% compliant on all stores.
+> - **Paid apps on Google Play / Apple App Store:** MUST use **Sign in with DimeStall (OIDC + PKCE)** via \`net.openid:appauth\`, \`ASWebAuthenticationSession\`, or \`flutter_appauth\`, and MUST ignore \`purchaseUrl\` (suppress both one-shot checkout redirect and external Buy buttons; show only existing-account sign-in + Refresh License Status, unless using native Store Billing).
+> - **Direct Android APKs (distributed outside Google Play):** May gate \`purchaseUrl\` behind a build flavor flag (e.g. \`!BuildConfig.IS_PLAY_DISTRIBUTION\`) to trigger a one-shot redirect to \`purchaseUrl\` after saving the session and show **"Buy through Dimestall"** on return.
+> - **Web, Desktop (Electron/Tauri/.NET/Python), CLI, Plugins, and Browser Extensions:** May use **Sign in with DimeStall (OIDC)** (with one-shot \`purchaseUrl\` checkout redirect + **"Buy through Dimestall"** CTA), **Managed License Keys (\`ds_managed\`)**, **Seller Key Pool (\`seller_key_pool\`)**, or **Dynamic Fulfillment Webhooks (\`seller_fulfillment_webhook\`)**.
 
 ## Desktop & Native OAuth Redirect Rules (RFC 8252)
 - Never use embedded WebViews for OAuth sign-in; always launch the system browser (\`ASWebAuthenticationSession\`, Chrome Custom Tabs, Electron \`shell.openExternal\`, or Tauri opener).

@@ -294,6 +294,26 @@ export function validateIntegrationConfig(
       });
     }
 
+    // Mobile store external checkout anti-steering guard
+    if (input.platform && MOBILE_PLATFORMS.has(input.platform)) {
+      const mentionsExternalPurchase =
+        /(purchaseUrl|purchase_url|\/checkout\/|BuyOnDimeStallButton|BuyOnDimestallButton|redirectToPurchaseIfUnlicensed\s*:\s*true)/i.test(
+          code
+        );
+      const hasStoreFlavorGuard =
+        /(IS_PLAY_DISTRIBUTION|isPlayStore|isAppStore|allowExternalPurchase|directFlavor|DIRECT_DISTRIBUTION)/i.test(
+          code
+        );
+      if (mentionsExternalPurchase && !hasStoreFlavorGuard) {
+        findings.push({
+          severity: "warning",
+          code: "MOBILE_STORE_EXTERNAL_CHECKOUT_RISK",
+          message: `Mobile platform "${input.platform}" references external Dimestall checkout (purchaseUrl / Buy button / redirectToPurchaseIfUnlicensed) without an apparent store-distribution guard.`,
+          fix: "Google Play and Apple App Store binaries must suppress external checkout redirects and Buy links (gate them strictly to non-store direct builds such as !BuildConfig.IS_PLAY_DISTRIBUTION). Free ($0) apps auto-claim automatically on OAuth login without any checkout link.",
+        });
+      }
+    }
+
     // Dynamic fulfillment essentials
     if (/purchase\.provision_key/.test(code)) {
       if (!/dryRun/.test(code)) {
