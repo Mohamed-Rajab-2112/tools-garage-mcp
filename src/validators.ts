@@ -52,7 +52,7 @@ export function validateIntegrationConfig(
       severity: "warning",
       code: "MISSING_CLIENT_ID",
       message: "No clientId / toolSlug was provided.",
-      fix: "Pass your app's DimeStall URL slug or immutable OAuth Client ID from Seller Console.",
+      fix: "Pass your app's DimeStall URL slug or immutable OAuth Client ID from Creator Studio.",
     });
   } else {
     const cid = input.clientId.trim();
@@ -61,14 +61,14 @@ export function validateIntegrationConfig(
         severity: "warning",
         code: "PLACEHOLDER_CLIENT_ID",
         message: `clientId "${cid}" looks like a placeholder value.`,
-        fix: "Replace it with your real app slug / Client ID from Seller Console.",
+        fix: "Replace it with your real app slug / Client ID from Creator Studio.",
       });
     } else if (!/^[a-zA-Z0-9._-]+$/.test(cid)) {
       findings.push({
         severity: "error",
         code: "INVALID_CLIENT_ID_FORMAT",
         message: `clientId "${cid}" contains unsupported whitespace or characters.`,
-        fix: "Use only lowercase letters, numbers, hyphens, dots, or underscores matching your Seller Console Client ID.",
+        fix: "Use only lowercase letters, numbers, hyphens, dots, or underscores matching your Creator Studio Client ID.",
       });
     }
   }
@@ -80,7 +80,7 @@ export function validateIntegrationConfig(
         severity: "warning",
         code: "NO_REDIRECT_URIS_PROVIDED",
         message: "No redirectUris were provided for OIDC validation.",
-        fix: "Provide the exact redirect URI(s) registered in Seller Console → Auth & Webhooks.",
+        fix: "Provide the exact redirect URI(s) registered in Creator Studio → Auth & Webhooks.",
       });
     } else {
       for (const rawUri of input.redirectUris) {
@@ -132,7 +132,7 @@ export function validateIntegrationConfig(
             severity: "warning",
             code: "TRAILING_SLASH_REDIRECT_URI",
             message: `Redirect URI "${uri}" has a trailing slash.`,
-            fix: "DimeStall compares redirect URIs verbatim — make sure your app code and Seller Console allowlist match character-for-character.",
+            fix: "DimeStall compares redirect URIs verbatim — make sure your app code and Creator Studio allowlist match character-for-character.",
           });
         }
       }
@@ -170,7 +170,7 @@ export function validateIntegrationConfig(
           severity: "info",
           code: "EMAIL_SCOPE_TOGGLE_REQUIRED",
           message: 'You requested the optional "email" scope.',
-          fix: "Make sure you toggle ON 'Allow email scope' in Seller Console → Auth & Webhooks or email will be omitted.",
+          fix: "Make sure you toggle ON 'Allow email scope' in Creator Studio → Auth & Webhooks or email will be omitted.",
         });
       }
     }
@@ -197,7 +197,7 @@ export function validateIntegrationConfig(
             severity: "warning",
             code: "LOCALHOST_WEBHOOK_URL",
             message: `Webhook URL "${input.webhookUrl}" points to localhost.`,
-            fix: "Localhost URLs work with the MCP test_fulfillment_webhook tool during development, but Seller Console requires a public HTTPS URL in production.",
+            fix: "Localhost URLs work with the MCP test_fulfillment_webhook tool during development, but Creator Studio requires a public HTTPS URL in production.",
           });
         } else {
           findings.push({
@@ -214,7 +214,7 @@ export function validateIntegrationConfig(
       severity: "warning",
       code: "MISSING_WEBHOOK_URL",
       message: "No webhookUrl provided for dynamic_fulfillment validation.",
-      fix: "Configure your HTTPS fulfillment URL in Seller Console → Keys & Licensing.",
+      fix: "Configure your HTTPS fulfillment URL in Creator Studio → Keys & Licensing.",
     });
   }
 
@@ -228,7 +228,7 @@ export function validateIntegrationConfig(
         severity: "error",
         code: "HARDCODED_SECRET_DETECTED",
         message: "Detected what looks like a hardcoded DimeStall secret (whsec_... or ds_sk_...) in source code.",
-        fix: "Move secrets immediately to environment variables (process.env.DS_WEBHOOK_SECRET / DS_FULFILLMENT_SECRET / DS_SELLER_API_KEY) and rotate any leaked secret in Seller Console.",
+        fix: "Move secrets immediately to environment variables (process.env.DS_WEBHOOK_SECRET / DS_FULFILLMENT_SECRET / DS_CREATOR_API_KEY) and rotate any leaked secret in Creator Studio.",
       });
     }
 
@@ -321,7 +321,7 @@ export function validateIntegrationConfig(
           severity: "warning",
           code: "MISSING_DRY_RUN_HANDLING",
           message: "purchase.provision_key handler does not appear to check dryRun.",
-          fix: "Check event.dryRun and return a synthetic sample licenseKey without writing to your database so Seller Console Dry-Run Test works cleanly.",
+          fix: "Check event.dryRun and return a synthetic sample licenseKey without writing to your database so Creator Studio Dry-Run Test works cleanly.",
         });
       }
       if (!/idempotencyKey/.test(code)) {

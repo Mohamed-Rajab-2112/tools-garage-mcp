@@ -1,7 +1,7 @@
 export const DEFAULT_ISSUER = "https://dimestall.com";
 
 export const MCP_SERVER_NAME = "@dimestall/mcp";
-export const MCP_SERVER_VERSION = "0.2.0";
+export const MCP_SERVER_VERSION = "0.3.0";
 
 export type ApiReferenceTopic =
   | "oidc_endpoints"
@@ -44,7 +44,7 @@ Issuer: \`${issuer}\`
 
 ## Scopes
 - Default: \`openid profile entitlements\`
-- Optional: \`email\` (must also be toggled ON in **Seller Console → My Apps → Your App → Auth & Webhooks**)
+- Optional: \`email\` (must also be toggled ON in **Creator Studio → My Apps → Your App → Auth & Webhooks**)
 
 ## Token Lifetimes
 - \`access_token\` & \`id_token\` (RS256 JWT): **1 hour (3600s)**
@@ -52,7 +52,7 @@ Issuer: \`${issuer}\`
 
 ## Free Auto-Claim & Creator Self-Testing
 - **Free ($0) listings:** When a signed-in user approves OAuth for a published free app they don't already own (and isn't revoked), Dimestall automatically claims a permanent \`$0\` license on their behalf (\`ownershipSource: "free_claim"\`) so they unlock immediately with zero extra steps — compliant across Web, Desktop, Extensions, Google Play, and Apple App Store.
-- **Creator Self-Testing Tip:** While your app is in \`draft\` or live, signing in with your own Seller account automatically returns \`entitlement.licensed === true\` with \`ownershipSource: "creator"\`.`;
+- **Creator Self-Testing Tip:** While your app is in \`draft\` or live, signing in with your own Creator account automatically returns \`entitlement.licensed === true\` with \`ownershipSource: "creator"\`.`;
 
     case "entitlements":
       return `# Live Entitlement Verification
@@ -132,8 +132,8 @@ Content-Type: application/json
 | \`200\` | \`true\` | \`VALID\` | Key is active and \`deviceId\` slot is activated (\`activatedDevices\` / \`maxDevices\`, 1–10 devices, default 3). |
 | \`403\` | \`false\` | \`INVALID_KEY\` | Key does not exist. |
 | \`403\` | \`false\` | \`TOOL_MISMATCH\` | Key belongs to a different app slug. |
-| \`403\` | \`false\` | \`REVOKED\` | Key was refunded within 48h or revoked by seller — lock Pro features. |
-| \`403\` | \`false\` | \`MAX_ACTIVATIONS_REACHED\` | Device limit reached; buyer can remove an old device in their DimeStall Library or ask the seller to reset slots. |
+| \`403\` | \`false\` | \`REVOKED\` | Key was refunded within 48h or revoked by creator — lock Pro features. |
+| \`403\` | \`false\` | \`MAX_ACTIVATIONS_REACHED\` | Device limit reached; buyer can remove an old device in their DimeStall Library or ask the creator to reset slots. |
 | \`404\` | \`false\` | \`TOOL_NOT_FOUND\` | Unknown \`toolSlug\`. |
 
 ## Rate Limit & Caching
@@ -141,9 +141,9 @@ Content-Type: application/json
 - **Mobile Store Rule:** Never use manual license-key fields in native Google Play (Android) or Apple App Store (iOS) binaries — use Sign in with DimeStall (OIDC + PKCE) instead.`;
 
     case "key_pool_api":
-      return `# Seller Key Pool (\`seller_key_pool\`)
+      return `# Creator Key Pool (\`creator_key_pool\`)
 
-Ideal for zero-code setup via CSV upload in **Seller Console → Keys & Licensing**, or automated CI/CD uploads using a Seller API Key (\`ds_sk_...\`) created in **Seller Console → Studio & API Keys**.
+Ideal for zero-code setup via CSV upload in **Creator Studio → Keys & Licensing**, or automated CI/CD uploads using a Studio API Key (\`ds_sk_...\`) created in **Creator Studio → Studio & API Keys**.
 
 ## Security Guarantees
 - Encrypted at rest with **AES-256-GCM** + SHA-256 blind index for deduplication.
@@ -151,18 +151,18 @@ Ideal for zero-code setup via CSV upload in **Seller Console → Keys & Licensin
 - Automatic out-of-stock guard (\`409 OUT_OF_LICENSE_KEYS\`) prevents buyers from being charged when stock is \`0\`.
 - Refunded keys are permanently marked \`refunded\` (never auto-reused).
 
-## Seller API Endpoints (\`Authorization: Bearer ds_sk_...\`)
+## Creator API Endpoints (\`Authorization: Bearer ds_sk_...\`)
 1. **Upload keys (up to 5,000 per call, scope \`keys:write\`):**
-   \`POST ${issuer}/api/seller/tools/<your-app-slug>/keys/pool/upload\`
+   \`POST ${issuer}/api/creator/tools/<your-app-slug>/keys/pool/upload\`
    Body: \`{ "batchLabel": "release-v2.0", "keysText": "KEY-1\\nKEY-2\\nKEY-3" }\`
    Rules: 1 key per line, 4–256 chars, no whitespace. Common headers like \`license_key\` are auto-skipped; duplicates are ignored.
 2. **Inspect stock summary & masked keys (scope \`keys:read\`):**
-   \`GET ${issuer}/api/seller/tools/<your-app-slug>/keys/pool?status=available\`
+   \`GET ${issuer}/api/creator/tools/<your-app-slug>/keys/pool?status=available\`
 3. **Export 48h refunded keys CSV (scope \`keys:read\`):**
-   \`GET ${issuer}/api/seller/tools/<your-app-slug>/keys/pool/refunded.csv\``;
+   \`GET ${issuer}/api/creator/tools/<your-app-slug>/keys/pool/refunded.csv\``;
 
     case "fulfillment_webhook":
-      return `# Dynamic Fulfillment Webhooks (\`seller_fulfillment_webhook\`)
+      return `# Dynamic Fulfillment Webhooks (\`creator_fulfillment_webhook\`)
 
 Before charging the buyer's payment method, DimeStall sends a synchronous signed \`POST\` to your HTTPS fulfillment URL with an **8-second timeout**.
 
@@ -231,7 +231,7 @@ Signed message: \`"\${t}.\${rawBody}"\` with your signing secret (\`whsec_...\`)
     "refundedCents": 1500,
     "reason": "Buyer requested 48h broken-app refund",
     "licenseKey": "MYAPP-PRO-9F8A-4C2D-7B1E",
-    "keySource": "seller_fulfillment_webhook",
+    "keySource": "creator_fulfillment_webhook",
     "refundedAt": "2026-12-29T10:15:00.000Z"
   }
 }
@@ -251,7 +251,7 @@ Signed message: \`"\${t}.\${rawBody}"\` with your signing secret (\`whsec_...\`)
 ## \`@dimestall/server\` (\`DimeStallServerError.code\`)
 - JWT/JWKS: \`JWKS_FETCH_FAILED\`, \`JWKS_EMPTY\`, \`INVALID_JWT_FORMAT\`, \`INVALID_JWT_ENCODING\`, \`UNSUPPORTED_JWT_ALG\`, \`INVALID_JWT_SIGNATURE\`, \`TOKEN_EXPIRED\`, \`TOKEN_NOT_YET_VALID\`, \`INVALID_ISSUER\`, \`INVALID_AUDIENCE\`, \`INVALID_TOKEN_USE\`, \`INVALID_NONCE\`.
 - Webhooks: \`WEBHOOK_SECRET_NOT_CONFIGURED\`, \`MISSING_WEBHOOK_SIGNATURE\`, \`MALFORMED_WEBHOOK_SIGNATURE\`, \`WEBHOOK_TIMESTAMP_EXPIRED\`, \`INVALID_WEBHOOK_SIGNATURE\`, \`INVALID_WEBHOOK_JSON\`.
-- Key Pool: \`SELLER_API_KEY_NOT_CONFIGURED\`, \`KEY_POOL_UPLOAD_FAILED\`, \`KEY_POOL_LIST_FAILED\`, \`REFUNDED_KEYS_EXPORT_FAILED\`.`;
+- Key Pool: \`CREATOR_API_KEY_NOT_CONFIGURED\`, \`KEY_POOL_UPLOAD_FAILED\`, \`KEY_POOL_LIST_FAILED\`, \`REFUNDED_KEYS_EXPORT_FAILED\`.`;
 
     case "sdk_auth":
       return `# \`@dimestall/auth\` (Zero-Dependency Client SDK)
@@ -280,7 +280,7 @@ Install: \`npm install @dimestall/auth\` (Node 18+ / modern browsers, 0 runtime 
 Install: \`npm install @dimestall/server\` (Node 18.17+, 0 runtime deps, dual ESM/CJS).
 
 ## Factory
-\`createDimeStallServer({ clientId, clientSecret?, webhookSecret?, sellerApiKey?, issuer?, jwksCacheTtlMs?, fetch? })\`
+\`createDimeStallServer({ clientId, clientSecret?, webhookSecret?, creatorApiKey?, issuer?, jwksCacheTtlMs?, fetch? })\`
 
 ## Core Methods
 - \`dsServer.verifyToken(jwt, { expectedTokenUse?, expectedNonce?, clockToleranceSec? })\` — Offline RS256 JWKS verification with automatic unknown-\`kid\` rotation refresh.
@@ -288,7 +288,7 @@ Install: \`npm install @dimestall/server\` (Node 18.17+, 0 runtime deps, dual ES
 - \`dsServer.exchangeCode({ code, redirectUri, codeVerifier? })\` / \`dsServer.refreshTokens(refreshToken)\` / \`dsServer.revokeToken(token)\`.
 - \`dsServer.verifyWebhook(rawBody, signatureHeader, { toleranceSec?, secret? }?)\` — Timing-safe HMAC-SHA256 + 300s replay guard; returns discriminated union (\`purchase.provision_key\` | \`purchase.completed\` | \`purchase.refunded\` | \`webhook.test\`).
 - \`dsServer.verifyLicenseKey({ licenseKey, deviceId, toolSlug? })\` — Managed License Keys verification.
-- \`dsServer.uploadKeyPool({ keys, batchLabel?, toolSlug?, sellerApiKey? })\` / \`dsServer.listKeyPool(...)\` / \`dsServer.exportRefundedKeysCsv(...)\` — Seller Key Pool CI/CD automation.`;
+- \`dsServer.uploadKeyPool({ keys, batchLabel?, toolSlug?, creatorApiKey? })\` / \`dsServer.listKeyPool(...)\` / \`dsServer.exportRefundedKeysCsv(...)\` — Creator Key Pool CI/CD automation.`;
 
     case "store_compliance":
       return `# Mobile Store & Platform Compliance Rules
@@ -299,12 +299,12 @@ Install: \`npm install @dimestall/server\` (Node 18.17+, 0 runtime deps, dual ES
 > - **Free ($0) apps (all platforms including Play & App Store):** Dimestall auto-claims a permanent \`$0\` license on OAuth login (\`ownershipSource: "free_claim"\`), unlocking immediately with zero payment flow — 100% compliant on all stores.
 > - **Paid apps on Google Play / Apple App Store:** MUST use **Sign in with DimeStall (OIDC + PKCE)** via \`net.openid:appauth\`, \`ASWebAuthenticationSession\`, or \`flutter_appauth\`, and MUST ignore \`purchaseUrl\` (suppress both one-shot checkout redirect and external Buy buttons; show only existing-account sign-in + Refresh License Status, unless using native Store Billing).
 > - **Direct Android APKs (distributed outside Google Play):** May gate \`purchaseUrl\` behind a build flavor flag (e.g. \`!BuildConfig.IS_PLAY_DISTRIBUTION\`) to trigger a one-shot redirect to \`purchaseUrl\` after saving the session and show **"Buy through Dimestall"** on return.
-> - **Web, Desktop (Electron/Tauri/.NET/Python), CLI, Plugins, and Browser Extensions:** May use **Sign in with DimeStall (OIDC)** (with one-shot \`purchaseUrl\` checkout redirect + **"Buy through Dimestall"** CTA), **Managed License Keys (\`ds_managed\`)**, **Seller Key Pool (\`seller_key_pool\`)**, or **Dynamic Fulfillment Webhooks (\`seller_fulfillment_webhook\`)**.
+> - **Web, Desktop (Electron/Tauri/.NET/Python), CLI, Plugins, and Browser Extensions:** May use **Sign in with DimeStall (OIDC)** (with one-shot \`purchaseUrl\` checkout redirect + **"Buy through Dimestall"** CTA), **Managed License Keys (\`ds_managed\`)**, **Creator Key Pool (\`creator_key_pool\`)**, or **Dynamic Fulfillment Webhooks (\`creator_fulfillment_webhook\`)**.
 
 ## Desktop & Native OAuth Redirect Rules (RFC 8252)
 - Never use embedded WebViews for OAuth sign-in; always launch the system browser (\`ASWebAuthenticationSession\`, Chrome Custom Tabs, Electron \`shell.openExternal\`, or Tauri opener).
 - Loopback redirect URIs: registering \`http://127.0.0.1/callback\` (without a port) allows any ephemeral loopback port on that exact host and path; specifying a port enforces an exact port match.
-- Custom URI schemes (e.g. \`myapp://oauth-callback\`) must match verbatim in **Seller Console → Auth & Webhooks**.`;
+- Custom URI schemes (e.g. \`myapp://oauth-callback\`) must match verbatim in **Creator Studio → Auth & Webhooks**.`;
   }
 }
 
@@ -322,8 +322,8 @@ Issuer: \`${issuer}\`
 | :--- | :--- | :--- | :--- | :--- |
 | **Sign in with DimeStall (OIDC)** | Standard OAuth 2.0 PKCE sign-in | Web apps, PWAs, Android, iOS, desktop apps, and extensions | Automatic | **Compliant** |
 | **Managed License Keys (\`ds_managed\`)** | No backend required · single \`POST\` verify call | Desktop apps, CLIs, plugins, and extensions without a backend | Automatic (1–10 devices) | Web, Desktop & Extensions only |
-| **Seller Key Pool (\`seller_key_pool\`)** | **No code or server** — upload CSV/TXT | Existing apps with offline Ed25519 keys, vouchers, or serials | Refunded Keys CSV export + optional webhook | Web, Desktop & Extensions only |
-| **Dynamic Fulfillment Webhooks (\`seller_fulfillment_webhook\`)** | One HTTPS endpoint (~20 lines), no client changes | Keygen, Cryptlex, LicenseSeat, or custom SaaS backends (on-demand keys) | Signed \`purchase.refunded\` webhook | Web, Desktop & Extensions only |
+| **Creator Key Pool (\`creator_key_pool\`)** | **No code or server** — upload CSV/TXT | Existing apps with offline Ed25519 keys, vouchers, or serials | Refunded Keys CSV export + optional webhook | Web, Desktop & Extensions only |
+| **Dynamic Fulfillment Webhooks (\`creator_fulfillment_webhook\`)** | One HTTPS endpoint (~20 lines), no client changes | Keygen, Cryptlex, LicenseSeat, or custom SaaS backends (on-demand keys) | Signed \`purchase.refunded\` webhook | Web, Desktop & Extensions only |
 
 ## Safety & Trust Model of \`@dimestall/mcp\`
 - Runs **100% locally over stdio** — never uploads your source code or secrets.

@@ -177,7 +177,7 @@ export async function testFulfillmentWebhook(
           check: "localhost_safety_guard",
           passed: false,
           detail:
-            "Blocked for safety: test_fulfillment_webhook only sends requests to localhost / 127.0.0.1 / [::1] by default to prevent SSRF. Set DIMESTALL_ALLOW_REMOTE_WEBHOOK_TEST=true in your MCP environment only if you explicitly want to test a remote staging URL, or use Seller Console → Send Dry-Run Test.",
+            "Blocked for safety: test_fulfillment_webhook only sends requests to localhost / 127.0.0.1 / [::1] by default to prevent SSRF. Set DIMESTALL_ALLOW_REMOTE_WEBHOOK_TEST=true in your MCP environment only if you explicitly want to test a remote staging URL, or use Creator Studio → Send Dry-Run Test.",
         },
       ],
     };
@@ -224,7 +224,7 @@ export async function testFulfillmentWebhook(
         refundedCents: 1500,
         reason: "MCP local dry-run 48h refund test",
         licenseKey: input.licenseKeyForRefund || "MYAPP-DRYRUN-0001-OK",
-        keySource: "seller_fulfillment_webhook",
+        keySource: "creator_fulfillment_webhook",
         refundedAt: nowIso,
       },
     };
@@ -418,21 +418,21 @@ export async function verifyLicenseKeyTest(params: {
 export async function checkKeyPoolStatus(params: {
   toolSlug: string;
   issuer?: string;
-  sellerApiKey?: string;
+  creatorApiKey?: string;
   fetchImpl?: typeof fetch;
 }) {
   const apiKey = (
-    params.sellerApiKey ??
-    process.env.DIMESTALL_SELLER_API_KEY ??
+    params.creatorApiKey ??
+    process.env.DIMESTALL_CREATOR_API_KEY ??
     ""
   ).trim();
 
   if (!apiKey) {
     return {
       ok: false,
-      error: "SELLER_API_KEY_NOT_SET",
+      error: "CREATOR_API_KEY_NOT_SET",
       message:
-        "DIMESTALL_SELLER_API_KEY is not set in the MCP server environment. For safety, this MCP reads Seller API keys strictly from your local environment variable rather than accepting raw secrets in tool prompts.",
+        "DIMESTALL_CREATOR_API_KEY is not set in the MCP server environment. For safety, this MCP reads Studio API keys strictly from your local environment variable rather than accepting raw secrets in tool prompts.",
     };
   }
 
@@ -441,7 +441,7 @@ export async function checkKeyPoolStatus(params: {
   const fetchImpl = params.fetchImpl ?? globalThis.fetch;
 
   const res = await fetchImpl(
-    `${issuer}/api/seller/tools/${encodeURIComponent(slug)}/keys/pool?status=available`,
+    `${issuer}/api/creator/tools/${encodeURIComponent(slug)}/keys/pool?status=available`,
     {
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -468,7 +468,7 @@ export async function checkKeyPoolStatus(params: {
       ok: false,
       httpStatus: res.status,
       error: data.error || "KEY_POOL_REQUEST_FAILED",
-      message: `DimeStall returned HTTP ${res.status}. Verify your Seller API key has 'keys:read' scope and belongs to "${slug}".`,
+      message: `DimeStall returned HTTP ${res.status}. Verify your Studio API key has 'keys:read' scope and belongs to "${slug}".`,
     };
   }
 

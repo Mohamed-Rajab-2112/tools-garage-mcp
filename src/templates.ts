@@ -17,7 +17,7 @@ export type PlatformType =
 export type IntegrationPath =
   | "oidc"
   | "ds_managed"
-  | "seller_key_pool"
+  | "creator_key_pool"
   | "dynamic_fulfillment";
 
 export type FrameworkType =
@@ -52,7 +52,7 @@ export interface RecommendPathResult {
   why: string[];
   complianceWarnings: string[];
   packagesToInstall: string[];
-  sellerConsoleSteps: string[];
+  creatorStudioSteps: string[];
   suggestedFramework: FrameworkType;
   alternativePaths: Array<{ path: IntegrationPath; whenToPick: string }>;
   nextStepHint: string;
@@ -137,9 +137,9 @@ export function recommendIntegrationPath(
     input.platform === "existing_keys" ||
     (input.alreadyGeneratesKeys && !input.hasBackend)
   ) {
-    recommendedPath = "seller_key_pool";
+    recommendedPath = "creator_key_pool";
     why.push(
-      "Zero code and zero server required — upload a 1-column CSV or paste up to 5,000 keys directly into your AES-256-GCM encrypted Seller Key Pool."
+      "Zero code and zero server required — upload a 1-column CSV or paste up to 5,000 keys directly into your AES-256-GCM encrypted Creator Key Pool."
     );
     why.push(
       "PostgreSQL FOR UPDATE SKIP LOCKED claims one unique key atomically at checkout, and automatically pauses purchases if stock hits 0."
@@ -182,7 +182,7 @@ export function recommendIntegrationPath(
       "DimeStall automatically generates DS-XXXX-XXXX-XXXX-XXXX keys, tracks 1–10 device activations per buyer, and handles 48h refund revocation."
     );
     why.push(
-      "Buyers can self-deactivate old devices from their DimeStall Wallet."
+      "Buyers can self-deactivate old devices from their DimeStall Library."
     );
   }
 
@@ -217,7 +217,7 @@ export function recommendIntegrationPath(
         "Enable OIDC / OAuth 2.0 Sign-In.",
         "Add your exact Allowed Redirect URIs (including local dev URL such as http://localhost:3000/auth/callback).",
         "Copy your Client ID (or use your app URL slug).",
-        "Test sign-in with your Seller account (creators automatically receive ownershipSource: 'creator' while testing).",
+        "Test sign-in with your Creator account (creators automatically receive ownershipSource: 'creator' while testing).",
       ],
     },
     ds_managed: {
@@ -234,22 +234,22 @@ export function recommendIntegrationPath(
         "Call POST /api/v1/licenses/verify (or verifyLicenseKey()) with toolSlug, licenseKey, and stable deviceId.",
       ],
     },
-    seller_key_pool: {
-      title: "Seller Key Pool (seller_key_pool)",
+    creator_key_pool: {
+      title: "Creator Key Pool (creator_key_pool)",
       effort: "No code or server — upload CSV or paste keys",
       packages: [
         "None required (optional: @dimestall/server for CI/CD automated uploads)",
       ],
       consoleSteps: [
         `Open ${issuer}/studio/apps/<your-app-slug>/keys`,
-        "Select 'Seller Key Pool (CSV Vault)'.",
+        "Select 'Creator Key Pool (CSV Vault)'.",
         "Configure optional Redemption URL, buyer instructions, and low-stock alert threshold.",
         "Upload a 1-column CSV/TXT file or paste up to 5,000 keys (1 per line, 4–256 chars, no whitespace).",
         "Use 'Export Refunded Keys CSV' or a purchase.refunded webhook to revoke 48h refunded keys.",
       ],
     },
     dynamic_fulfillment: {
-      title: "Dynamic Fulfillment Webhooks (seller_fulfillment_webhook)",
+      title: "Dynamic Fulfillment Webhooks (creator_fulfillment_webhook)",
       effort: "One HTTPS endpoint (~20 lines), no client-app changes",
       packages:
         input.platform === "backend_api" || input.hasBackend
@@ -259,7 +259,7 @@ export function recommendIntegrationPath(
         `Open ${issuer}/studio/apps/<your-app-slug>/keys`,
         "Select 'Dynamic Fulfillment Webhook' and enter your HTTPS endpoint URL.",
         "Save and copy the generated HMAC signing secret (whsec_...) shown once.",
-        "Test locally first with the MCP tool 'test_fulfillment_webhook', then click 'Send Dry-Run Test' in Seller Console.",
+        "Test locally first with the MCP tool 'test_fulfillment_webhook', then click 'Send Dry-Run Test' in Creator Studio.",
       ],
     },
   };
@@ -279,7 +279,7 @@ export function recommendIntegrationPath(
           "Desktop/CLI/Extension app wanting instant DS-XXXX keys with zero backend.",
       },
       {
-        path: "seller_key_pool" as const,
+        path: "creator_key_pool" as const,
         whenToPick:
           "Already generate offline keys/serials and want zero code changes.",
       },
@@ -300,7 +300,7 @@ export function recommendIntegrationPath(
     why,
     complianceWarnings,
     packagesToInstall: chosen.packages,
-    sellerConsoleSteps: chosen.consoleSteps,
+    creatorStudioSteps: chosen.consoleSteps,
     suggestedFramework,
     alternativePaths,
     nextStepHint: `Call generate_integration_plan with path="${recommendedPath}" and framework="${suggestedFramework}" (plus your real app slug as clientId) to get copy-ready code and env setup.`,
@@ -333,7 +333,7 @@ export interface GeneratePlanResult {
   installCommands: string[];
   envVariables: Array<{ name: string; example: string; required: boolean; secret: boolean; note: string }>;
   files: GeneratedFileSnippet[];
-  sellerConsoleChecklist: string[];
+  creatorStudioChecklist: string[];
   verificationChecklist: string[];
 }
 
@@ -358,7 +358,7 @@ export function generateIntegrationPlan(
   const installCommands: string[] = [];
   const envVariables: GeneratePlanResult["envVariables"] = [];
   const files: GeneratedFileSnippet[] = [];
-  const sellerConsoleChecklist: string[] = [];
+  const creatorStudioChecklist: string[] = [];
   const verificationChecklist: string[] = [];
 
   if (input.path === "oidc") {
@@ -375,18 +375,18 @@ export function generateIntegrationPlan(
 
     const redirectUri = input.redirectUri || defaultRedirect;
 
-    sellerConsoleChecklist.push(
+    creatorStudioChecklist.push(
       `Open ${issuer}/studio/apps/${clientId}/auth and enable OIDC / OAuth 2.0 Sign-In.`,
       `Add Allowed Redirect URI: ${redirectUri} (plus your production callback URL).`,
       ...(input.includeEmailScope
         ? [
-            "Toggle ON the optional 'email' scope in Seller Console → Auth & Webhooks (required because includeEmailScope=true).",
+            "Toggle ON the optional 'email' scope in Creator Studio → Auth & Webhooks (required because includeEmailScope=true).",
           ]
         : [])
     );
 
     verificationChecklist.push(
-      "Sign in using your own Seller account — DimeStall automatically grants ownershipSource: 'creator' so you can verify Pro unlock end-to-end while your app is in draft.",
+      "Sign in using your own Creator account — DimeStall automatically grants ownershipSource: 'creator' so you can verify Pro unlock end-to-end while your app is in draft.",
       "For free ($0) published apps, verify a fresh test buyer auto-claims on OAuth login with ownershipSource: 'free_claim' and unlocks immediately.",
       "For paid apps on Web/Desktop/Extensions/Direct APKs, verify unlicensed login redirects once to validated purchaseUrl, does NOT loop on Back, shows 'Buy through Dimestall', and unlocks on return; for Google Play / Apple App Store builds, confirm purchaseUrl redirects and external Buy CTAs are strictly suppressed.",
       "Verify live entitlement re-check on launch (reflects instant 48-hour refunds).",
@@ -715,7 +715,7 @@ const secureStorage: TokenStorage = {
 };
 
 // Tip: Register "http://127.0.0.1/callback" (portless RFC 8252 loopback)
-// or "${customScheme}://oauth-callback" in Seller Console -> Auth & Webhooks.
+// or "${customScheme}://oauth-callback" in Creator Studio -> Auth & Webhooks.
 export const dsAuth = createDimeStallAuth({
   clientId: "${clientId}",
   redirectUri: "${redirectUri}",
@@ -888,7 +888,7 @@ let authURL = URL(string:
               example: "whsec_...",
               required: false,
               secret: true,
-              note: "Signing secret from Seller Console → Auth & Webhooks.",
+              note: "Signing secret from Creator Studio → Auth & Webhooks.",
             }
           );
           files.push({
@@ -947,7 +947,7 @@ curl "${issuer}/api/v1/entitlements/check" \\
         example: "whsec_...",
         required: false,
         secret: true,
-        note: "OAuth webhook secret from Seller Console → Auth & Webhooks.",
+        note: "OAuth webhook secret from Creator Studio → Auth & Webhooks.",
       });
       files.push({
         suggestedPath: "src/lib/ds-server.ts",
@@ -968,12 +968,12 @@ export const dsServer = createDimeStallServer({
       });
     }
   } else if (input.path === "ds_managed") {
-    sellerConsoleChecklist.push(
+    creatorStudioChecklist.push(
       `Open ${issuer}/studio/apps/${clientId}/keys.`,
       "Select 'DimeStall Managed Keys (ds_managed)' and configure device limit (1–10 devices, default 3)."
     );
     verificationChecklist.push(
-      "Grant yourself a complimentary test key in Seller Console → Keys & Licensing and verify it with verify_license_key_test.",
+      "Grant yourself a complimentary test key in Creator Studio → Keys & Licensing and verify it with verify_license_key_test.",
       "Cache verification locally and re-check on app launch (API limit is 60 req/min per IP)."
     );
 
@@ -1044,22 +1044,22 @@ export async function activateLicense(licenseKey: string, deviceId: string) {
 }`,
       });
     }
-  } else if (input.path === "seller_key_pool") {
-    sellerConsoleChecklist.push(
-      `Open ${issuer}/studio/apps/${clientId}/keys and choose 'Seller Key Pool (CSV Vault)'.`,
+  } else if (input.path === "creator_key_pool") {
+    creatorStudioChecklist.push(
+      `Open ${issuer}/studio/apps/${clientId}/keys and choose 'Creator Key Pool (CSV Vault)'.`,
       "Optionally configure Redemption URL, buyer activation instructions, and low-stock alert threshold.",
       "Upload a 1-column CSV/TXT or paste up to 5,000 keys (4–256 chars, no whitespace).",
-      "For optional CI/CD automation, generate a Seller API Key (ds_sk_...) in Seller Console → Studio & API Keys."
+      "For optional CI/CD automation, generate a Studio API Key (ds_sk_...) in Creator Studio → Studio & API Keys."
     );
     verificationChecklist.push(
-      "Confirm availableCount > 0 in Seller Console (or run check_key_pool_status with DIMESTALL_SELLER_API_KEY).",
+      "Confirm availableCount > 0 in Creator Studio (or run check_key_pool_status with DIMESTALL_CREATOR_API_KEY).",
       "Plan a routine or webhook to revoke any keys returned by Export Refunded Keys CSV within 48h."
     );
 
     if (input.framework === "python_cli" || input.framework === "python_fastapi") {
       installCommands.push("pip install requests (optional — only for CI/CD automation)");
       envVariables.push({
-        name: "DS_SELLER_API_KEY",
+        name: "DS_CREATOR_API_KEY",
         example: "ds_sk_...",
         required: false,
         secret: true,
@@ -1067,15 +1067,15 @@ export async function activateLicense(licenseKey: string, deviceId: string) {
       });
       files.push({
         suggestedPath: "scripts/sync_key_pool.py",
-        purpose: "Optional CI/CD script to top up Seller Key Pool & export refunded keys",
+        purpose: "Optional CI/CD script to top up Creator Key Pool & export refunded keys",
         language: "python",
         code: `import os
 import requests
 
-HEADERS = {"Authorization": f"Bearer {os.environ['DS_SELLER_API_KEY']}"}
+HEADERS = {"Authorization": f"Bearer {os.environ['DS_CREATOR_API_KEY']}"}
 
 res = requests.post(
-    "${issuer}/api/seller/tools/${clientId}/keys/pool/upload",
+    "${issuer}/api/creator/tools/${clientId}/keys/pool/upload",
     headers=HEADERS,
     json={
         "batchLabel": "release-v1",
@@ -1088,7 +1088,7 @@ print(res.json())`,
       });
     } else if (input.framework === "curl_http") {
       envVariables.push({
-        name: "DS_SELLER_API_KEY",
+        name: "DS_CREATOR_API_KEY",
         example: "ds_sk_...",
         required: false,
         secret: true,
@@ -1099,29 +1099,29 @@ print(res.json())`,
         purpose: "Upload keys, check stock, and export 48h refunded keys via cURL",
         language: "bash",
         code: `# Upload keys (up to 5,000 per call)
-curl -X POST "${issuer}/api/seller/tools/${clientId}/keys/pool/upload" \\
-  -H "Authorization: Bearer $DS_SELLER_API_KEY" \\
+curl -X POST "${issuer}/api/creator/tools/${clientId}/keys/pool/upload" \\
+  -H "Authorization: Bearer $DS_CREATOR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"batchLabel":"release-v1","keysText":"MYAPP-0001\\nMYAPP-0002"}'
 
 # Check stock summary
-curl "${issuer}/api/seller/tools/${clientId}/keys/pool?status=available" \\
-  -H "Authorization: Bearer $DS_SELLER_API_KEY"
+curl "${issuer}/api/creator/tools/${clientId}/keys/pool?status=available" \\
+  -H "Authorization: Bearer $DS_CREATOR_API_KEY"
 
 # Export 48h refunded keys CSV
-curl "${issuer}/api/seller/tools/${clientId}/keys/pool/refunded.csv" \\
-  -H "Authorization: Bearer $DS_SELLER_API_KEY" -o refunded-keys.csv`,
+curl "${issuer}/api/creator/tools/${clientId}/keys/pool/refunded.csv" \\
+  -H "Authorization: Bearer $DS_CREATOR_API_KEY" -o refunded-keys.csv`,
       });
     } else {
       installCommands.push(
         "npm install @dimestall/server (optional — only for CI/CD automation; CSV upload requires zero code)"
       );
       envVariables.push({
-        name: "DS_SELLER_API_KEY",
+        name: "DS_CREATOR_API_KEY",
         example: "ds_sk_...",
         required: false,
         secret: true,
-        note: "Scoped Seller API Key (keys:read + keys:write) for CI/CD uploads.",
+        note: "Scoped Studio API Key (keys:read + keys:write) for CI/CD uploads.",
       });
       files.push({
         suggestedPath: "scripts/upload-keys.ts",
@@ -1131,7 +1131,7 @@ curl "${issuer}/api/seller/tools/${clientId}/keys/pool/refunded.csv" \\
 
 const ds = createDimeStallServer({
   clientId: "${clientId}",
-  sellerApiKey: process.env.DS_SELLER_API_KEY,
+  creatorApiKey: process.env.DS_CREATOR_API_KEY,
   issuer: "${issuer}",
 });
 
@@ -1148,11 +1148,11 @@ console.log(refundedCsv);`,
     }
   } else {
     // Dynamic Fulfillment Webhooks (dynamic_fulfillment)
-    sellerConsoleChecklist.push(
+    creatorStudioChecklist.push(
       `Open ${issuer}/studio/apps/${clientId}/keys and select 'Dynamic Fulfillment Webhook'.`,
       "Enter your production HTTPS endpoint URL and save.",
       "Copy the generated HMAC signing secret (whsec_...) shown once and store it in DS_FULFILLMENT_SECRET.",
-      "Click 'Send Dry-Run Test' in Seller Console to validate signature, latency (<8s), and JSON response."
+      "Click 'Send Dry-Run Test' in Creator Studio to validate signature, latency (<8s), and JSON response."
     );
     verificationChecklist.push(
       "Run the MCP tool test_fulfillment_webhook against your local http://localhost:... endpoint BEFORE deploying (verifies real HMAC signatures, 8s timeout, and response schema).",
@@ -1165,7 +1165,7 @@ console.log(refundedCsv);`,
       example: "whsec_...",
       required: true,
       secret: true,
-      note: "HMAC signing secret generated in Seller Console → Keys & Licensing.",
+      note: "HMAC signing secret generated in Creator Studio → Keys & Licensing.",
     });
 
     if (input.framework === "python_fastapi") {
@@ -1371,7 +1371,7 @@ export async function POST(req: Request) {
     installCommands,
     envVariables,
     files,
-    sellerConsoleChecklist,
+    creatorStudioChecklist,
     verificationChecklist,
   };
 }

@@ -23,8 +23,8 @@ import { validateIntegrationConfig } from "./validators.js";
 export interface DimeStallMcpServerOptions {
   /** Default DimeStall issuer origin (defaults to DIMESTALL_ISSUER or https://dimestall.com). */
   issuer?: string;
-  /** Optional Seller API key override for testing (otherwise read strictly from process.env.DIMESTALL_SELLER_API_KEY). */
-  sellerApiKey?: string;
+  /** Optional Studio API key override for testing (otherwise read strictly from process.env.DIMESTALL_CREATOR_API_KEY). */
+  creatorApiKey?: string;
   /** Allow test_fulfillment_webhook to target non-localhost URLs (defaults to false for SSRF safety). */
   allowRemoteWebhookTest?: boolean;
   /** Custom fetch implementation for unit tests or proxies. */
@@ -49,7 +49,7 @@ const PLATFORM_ENUM = z.enum([
 const PATH_ENUM = z.enum([
   "oidc",
   "ds_managed",
-  "seller_key_pool",
+  "creator_key_pool",
   "dynamic_fulfillment",
 ]);
 
@@ -132,7 +132,7 @@ export function createDimeStallMcpServer(
     {
       title: "Recommend DimeStall Integration Path",
       description:
-        "Offline read-only advisor. Given a project's platform and licensing setup, recommends the best store-compliant DimeStall integration method (Sign in with DimeStall OIDC, Managed License Keys, Seller Key Pool, or Dynamic Fulfillment Webhooks).",
+        "Offline read-only advisor. Given a project's platform and licensing setup, recommends the best store-compliant DimeStall integration method (Sign in with DimeStall OIDC, Managed License Keys, Creator Key Pool, or Dynamic Fulfillment Webhooks).",
       inputSchema: {
         platform: PLATFORM_ENUM.describe(
           "Target app platform (e.g. nextjs, react, android, ios, flutter, electron, tauri, chrome_extension, desktop_cli, backend_api, existing_keys)."
@@ -185,10 +185,10 @@ export function createDimeStallMcpServer(
     {
       title: "Generate Tailored DimeStall Setup Plan & Code",
       description:
-        "Offline read-only code generator. Produces copy-ready files, install commands, .env variables, Seller Console steps, and verification checklists for a chosen integration path and framework (never modifies files on disk).",
+        "Offline read-only code generator. Produces copy-ready files, install commands, .env variables, Creator Studio steps, and verification checklists for a chosen integration path and framework (never modifies files on disk).",
       inputSchema: {
         path: PATH_ENUM.describe(
-          "Integration path: oidc | ds_managed | seller_key_pool | dynamic_fulfillment."
+          "Integration path: oidc | ds_managed | creator_key_pool | dynamic_fulfillment."
         ),
         framework: FRAMEWORK_ENUM.describe(
           "Target framework/runtime (e.g. nextjs_app_router, react_vite, node_express, python_fastapi, chrome_mv3, electron, tauri, android_kotlin, ios_swift, flutter, python_cli, curl_http)."
@@ -210,7 +210,7 @@ export function createDimeStallMcpServer(
         includeEmailScope: z
           .boolean()
           .optional()
-          .describe("Include optional 'email' scope (requires enabling email scope in Seller Console)."),
+          .describe("Include optional 'email' scope (requires enabling email scope in Creator Studio)."),
         issuer: z
           .string()
           .optional()
@@ -423,9 +423,9 @@ export function createDimeStallMcpServer(
   server.registerTool(
     "check_key_pool_status",
     {
-      title: "Check Seller Key Pool Stock (Read-Only)",
+      title: "Check Creator Key Pool Stock (Read-Only)",
       description:
-        "Opt-in live read-only check. Inspects available, assigned, and refunded key counts for your Seller Key Pool using DIMESTALL_SELLER_API_KEY from your local MCP environment (never accepts raw API keys in prompts).",
+        "Opt-in live read-only check. Inspects available, assigned, and refunded key counts for your Creator Key Pool using DIMESTALL_CREATOR_API_KEY from your local MCP environment (never accepts raw API keys in prompts).",
       inputSchema: {
         toolSlug: z.string().describe("Your DimeStall app URL slug."),
         issuer: z
@@ -444,7 +444,7 @@ export function createDimeStallMcpServer(
       const result = await checkKeyPoolStatus({
         toolSlug,
         issuer: issuer ?? defaultIssuer,
-        sellerApiKey: options.sellerApiKey,
+        creatorApiKey: options.creatorApiKey,
         fetchImpl,
       });
       return jsonContent(result);
@@ -478,9 +478,9 @@ export function createDimeStallMcpServer(
     {
       name: "docs-licenses-and-key-pool",
       uri: "dimestall://docs/licenses-and-key-pool",
-      title: "Managed License Keys & Seller Key Pool Reference",
+      title: "Managed License Keys & Creator Key Pool Reference",
       description:
-        "Managed License Keys (ds_managed) verification API and Seller Key Pool (seller_key_pool) CSV vault & CI/CD API.",
+        "Managed License Keys (ds_managed) verification API and Creator Key Pool (creator_key_pool) CSV vault & CI/CD API.",
     },
     {
       name: "docs-webhooks-and-fulfillment",
@@ -549,7 +549,7 @@ export function createDimeStallMcpServer(
               "3. Briefly explain the recommended path and confirm with me before editing any files.",
               "4. Call `generate_integration_plan` with my framework and clientId.",
               "5. Show me the exact files, env variables, and install commands — apply changes only with my approval, never hardcode secrets.",
-              "6. Call `validate_integration_config` on the resulting setup and share the Seller Console checklist.",
+              "6. Call `validate_integration_config` on the resulting setup and share the Creator Studio checklist.",
             ]
               .filter(Boolean)
               .join("\n"),

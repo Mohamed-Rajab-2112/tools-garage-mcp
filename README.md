@@ -24,7 +24,7 @@ Developers should never have to guess what an MCP server can touch:
 - **Zero Credentials Required to Start:** Path selection, code generation, API docs, and static auditing work completely offline with no login or API key.
 - **Strict Network Boundaries:**
   - `test_fulfillment_webhook` targets **`localhost` / `127.0.0.1` / `[::1]` only** by default (preventing SSRF).
-  - `check_key_pool_status` is strictly read-only and reads `DIMESTALL_SELLER_API_KEY` only from your local environment — never from chat prompts.
+  - `check_key_pool_status` is strictly read-only and reads `DIMESTALL_CREATOR_API_KEY` only from your local environment — never from chat prompts.
 
 ---
 
@@ -219,14 +219,14 @@ Once connected, paste this into your AI chat:
 
 | Tool | Scope | What It Does |
 | :--- | :--- | :--- |
-| `recommend_integration_path` | **Offline · Read-only** | Recommends the right integration method (OIDC, Managed License Keys, Seller Key Pool, or Dynamic Fulfillment Webhooks) and enforces Google Play / App Store compliance rules. |
-| `generate_integration_plan` | **Offline · Read-only** | Generates copy-ready files, `.env` vars, install commands, and Seller Console checklists for Next.js, React, Express, FastAPI, Chrome MV3, Electron, Tauri, Android, iOS, Flutter, CLI, and cURL. |
+| `recommend_integration_path` | **Offline · Read-only** | Recommends the right integration method (OIDC, Managed License Keys, Creator Key Pool, or Dynamic Fulfillment Webhooks) and enforces Google Play / App Store compliance rules. |
+| `generate_integration_plan` | **Offline · Read-only** | Generates copy-ready files, `.env` vars, install commands, and Creator Studio checklists for Next.js, React, Express, FastAPI, Chrome MV3, Electron, Tauri, Android, iOS, Flutter, CLI, and cURL. |
 | `validate_integration_config` | **Offline · Read-only** | Audits redirect URIs, webhook HTTPS rules, scopes, mobile compliance, hardcoded secrets, React Strict Mode guards, and Express raw-body capture. |
 | `get_api_reference` | **Offline · Read-only** | Returns exact DimeStall endpoints, JSON schemas, HMAC signing formulas, SDK references, and error codes. |
 | `verify_oidc_discovery` | **Opt-in Live GET** | Fetches `/.well-known/openid-configuration` & `/.well-known/jwks.json` to confirm connectivity and active RS256 keys. |
 | `test_fulfillment_webhook` | **Localhost Test Only** | Sends a real HMAC-SHA256 signed DimeStall webhook event to your local dev server and validates HTTP 200, `<8s` latency, and JSON contract. |
 | `verify_license_key_test` | **Opt-in Live Test** | Calls `POST /api/v1/licenses/verify` to test a managed license key (`DS-XXXX`) end-to-end. |
-| `check_key_pool_status` | **Opt-in Live GET (env key)** | Inspects available, assigned, and refunded key counts in your Seller Key Pool using `DIMESTALL_SELLER_API_KEY`. |
+| `check_key_pool_status` | **Opt-in Live GET (env key)** | Inspects available, assigned, and refunded key counts in your Creator Key Pool using `DIMESTALL_CREATOR_API_KEY`. |
 
 ### Resources
 - `dimestall://docs/overview`
@@ -246,7 +246,7 @@ Once connected, paste this into your AI chat:
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `DIMESTALL_ISSUER` | `https://dimestall.com` | Override issuer origin (e.g. `http://localhost:3000` when testing against a local DimeStall instance). |
-| `DIMESTALL_SELLER_API_KEY` | *(unset)* | Optional `ds_sk_...` key with `keys:read` scope, used only by `check_key_pool_status`. |
+| `DIMESTALL_CREATOR_API_KEY` | *(unset)* | Optional `ds_sk_...` key with `keys:read` scope, used only by `check_key_pool_status`. |
 | `DIMESTALL_ALLOW_REMOTE_WEBHOOK_TEST` | `false` | Set to `true` only if you want `test_fulfillment_webhook` to target a non-localhost staging URL. |
 
 ---
