@@ -49,6 +49,8 @@ export interface DimeStallMcpServerOptions {
 
 const PLATFORM_ENUM = z.enum([
   "web_spa",
+  "pwa",
+  "pwa_mobile",
   "nextjs",
   "react",
   "android",
@@ -151,7 +153,7 @@ export function createDimeStallMcpServer(
         "Offline read-only advisor. Given a project's platform and licensing setup, recommends the best store-compliant DimeStall integration method (Sign in with DimeStall OIDC, Managed License Keys, Creator Key Pool, or Dynamic Fulfillment Webhooks).",
       inputSchema: {
         platform: PLATFORM_ENUM.describe(
-          "Target app platform (e.g. nextjs, react, android, ios, flutter, electron, tauri, chrome_extension, desktop_cli, backend_api, existing_keys)."
+          "Target app platform (e.g. web_spa, pwa, pwa_mobile, nextjs, react, android, ios, flutter, electron, tauri, chrome_extension, desktop_cli, backend_api, existing_keys)."
         ),
         hasExistingLicenseSystem: z
           .boolean()
@@ -457,6 +459,7 @@ export function createDimeStallMcpServer(
         toolSlug,
         issuer: defaultIssuer,
         creatorApiKey: options.creatorApiKey,
+        credentialsFilePath: options.credentialsFilePath,
         fetchImpl,
       });
       return jsonContent(result);
@@ -499,14 +502,18 @@ export function createDimeStallMcpServer(
       .min(5.99)
       .max(50)
       .optional()
-      .describe("One-time USD price ($5.99–$50.00). Defaults to $9.99."),
+      .describe(
+        "One-time USD price ($5.99–$50.00). ALWAYS confirm with the creator before calling; defaults to $9.99 if omitted."
+      ),
     priceCents: z
       .number()
       .int()
       .min(599)
       .max(5000)
       .optional()
-      .describe("Optional exact price in cents (599–5000)."),
+      .describe(
+        "Optional exact price in cents (599–5000). ALWAYS confirm with the creator before calling."
+      ),
     compareAtPriceUsd: z
       .number()
       .optional()
@@ -532,7 +539,9 @@ export function createDimeStallMcpServer(
       .min(0)
       .max(90)
       .optional()
-      .describe("Optional creator-managed free trial duration in days (0 = no trial)."),
+      .describe(
+        "Optional creator-managed free trial duration in days (0 = no trial, 1–90 days). Always confirm with the creator; DimeStall displays this on the storefront while your app enforces the trial window."
+      ),
     trialSummary: z
       .string()
       .max(240)
@@ -595,8 +604,16 @@ export function createDimeStallMcpServer(
     {
       title: "Prepare Listing Draft & Zero-Auth Prefill Link",
       description:
-        "Offline read-only tool (zero auth required). Validates and normalizes listing fields from the developer's repository against Dimestall pricing, category, and mobile store compliance rules, and emits a 1-click Magic Prefill Link (/studio/new?prefill=...) so the seller can open their browser with the form already filled.",
-      inputSchema: listingFieldsShape,
+        "Offline read-only tool (zero auth required). Validates and normalizes listing fields from the developer's repository against Dimestall pricing, category, and mobile store compliance rules, and emits a 1-click Magic Prefill Link (/studio/new?prefill=...) so the seller can open their browser with the form already filled. IMPORTANT: Before calling this tool, always confirm the creator's exact one-time price ($5.99–$50.00) and optional free trial duration (0 = no trial, or 1–90 days) rather than guessing or relying on defaults.",
+      inputSchema: {
+        ...listingFieldsShape,
+        issuer: z
+          .string()
+          .optional()
+          .describe(
+            "Optional DimeStall origin for the Magic Prefill Link (defaults to DIMESTALL_ISSUER or https://dimestall.com)."
+          ),
+      },
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -604,8 +621,8 @@ export function createDimeStallMcpServer(
         openWorldHint: false,
       },
     },
-    async (args) => {
-      const result = prepareListingDraft(args, defaultIssuer);
+    async ({ issuer, ...draftArgs }) => {
+      const result = prepareListingDraft(draftArgs, issuer ?? defaultIssuer);
       return jsonContent(result);
     }
   );
@@ -712,7 +729,7 @@ export function createDimeStallMcpServer(
     {
       title: "Create Private DimeStall Listing Draft",
       description:
-        "Opt-in origin-pinned draft creation (strictly Draft-Only — NEVER publishes live or submits for review). Creates a private Draft in Creator Studio, immediately returns your immutable OAuth clientId for SDK integration, and returns the Studio edit URL so the seller can visually preview and click Submit for Review. Requires listings:write scope.",
+        "Opt-in origin-pinned draft creation (strictly Draft-Only — NEVER publishes live or submits for review). Creates a private Draft in Creator Studio, immediately returns your immutable OAuth clientId for SDK integration, and returns the Studio edit URL so the seller can visually preview and click Submit for Review. IMPORTANT: Always confirm the creator's exact one-time price ($5.99–$50.00), optional free trial duration (0–90 days), and live URL before calling — never guess or assume defaults. Requires listings:write scope.",
       inputSchema: listingFieldsShape,
       annotations: {
         readOnlyHint: false,
@@ -748,6 +765,18 @@ export function createDimeStallMcpServer(
         tags: listingFieldsShape.tags,
         priceUsd: listingFieldsShape.priceUsd,
         priceCents: listingFieldsShape.priceCents,
+        compareAtPriceUsd: z
+          .number()
+          .nullable()
+          .optional()
+          .describe("Optional regular/before-discount USD anchor (pass null to clear)."),
+        compareAtPriceCents: z
+          .number()
+          .int()
+          .nullable()
+          .optional()
+          .describe("Optional compare-at price in cents (pass null to clear)."),
+        deliveryType: listingFieldsShape.deliveryType,
         licenseType: listingFieldsShape.licenseType,
         keyProvisioningMode: listingFieldsShape.keyProvisioningMode,
         platforms: listingFieldsShape.platforms.optional(),
@@ -758,6 +787,8 @@ export function createDimeStallMcpServer(
         privacySummary: listingFieldsShape.privacySummary,
         changelog: listingFieldsShape.changelog,
         externalUrl: listingFieldsShape.externalUrl,
+        launchUrl: listingFieldsShape.launchUrl,
+        allowedRedirectUris: listingFieldsShape.allowedRedirectUris,
         chromeWebStore: listingFieldsShape.chromeWebStore,
         playStore: listingFieldsShape.playStore,
         appStore: listingFieldsShape.appStore,
@@ -805,6 +836,20 @@ export function createDimeStallMcpServer(
           .max(4)
           .optional()
           .describe("Up to 4 local paths to 16:9 PNG/JPG/WebP screenshots (>=960x540)."),
+        screenshotTitles: z
+          .array(z.string().max(80))
+          .max(4)
+          .optional()
+          .describe(
+            "Optional custom titles matching screenshotPaths order (up to 4, max 80 chars each)."
+          ),
+        screenshotCaptions: z
+          .array(z.string().max(200))
+          .max(4)
+          .optional()
+          .describe(
+            "Optional custom captions matching screenshotPaths order (up to 4, max 200 chars each)."
+          ),
       },
       annotations: {
         readOnlyHint: false,
@@ -820,6 +865,8 @@ export function createDimeStallMcpServer(
         logoPath: args.logoPath,
         coverPath: args.coverPath,
         screenshotPaths: args.screenshotPaths,
+        screenshotTitles: args.screenshotTitles,
+        screenshotCaptions: args.screenshotCaptions,
         creatorApiKey: options.creatorApiKey,
         credentialsFilePath: options.credentialsFilePath,
         fetchImpl,

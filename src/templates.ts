@@ -2,6 +2,8 @@ import { normalizeIssuer } from "./knowledge.js";
 
 export type PlatformType =
   | "web_spa"
+  | "pwa"
+  | "pwa_mobile"
   | "nextjs"
   | "react"
   | "android"
@@ -72,6 +74,8 @@ function inferFramework(platform: PlatformType, path: IntegrationPath): Framewor
     case "react":
       return "react_vite";
     case "web_spa":
+    case "pwa":
+    case "pwa_mobile":
       return "vanilla_web";
     case "android":
       return "android_kotlin";
@@ -151,6 +155,8 @@ export function recommendIntegrationPath(
     input.platform === "nextjs" ||
     input.platform === "react" ||
     input.platform === "web_spa" ||
+    input.platform === "pwa" ||
+    input.platform === "pwa_mobile" ||
     input.platform === "chrome_extension"
   ) {
     recommendedPath = "oidc";
@@ -390,6 +396,7 @@ export function generateIntegrationPlan(
       "For free ($0) published apps, verify a fresh test buyer auto-claims on OAuth login with ownershipSource: 'free_claim' and unlocks immediately.",
       "For paid apps on Web/Desktop/Extensions/Direct APKs, verify unlicensed login redirects once to validated purchaseUrl, does NOT loop on Back, shows 'Buy through Dimestall', and unlocks on return; for Google Play / Apple App Store builds, confirm purchaseUrl redirects and external Buy CTAs are strictly suppressed.",
       "Verify live entitlement re-check on launch (reflects instant 48-hour refunds).",
+      "If your listing advertises a free trial (trialDays > 0), remember trials are creator-managed inside your app — DimeStall entitlement and license APIs report active lifetime ownership only.",
       "Run validate_integration_config on your final redirect URIs and code before deploying."
     );
 
@@ -974,7 +981,8 @@ export const dsServer = createDimeStallServer({
     );
     verificationChecklist.push(
       "Grant yourself a complimentary test key in Creator Studio → Keys & Licensing and verify it with verify_license_key_test.",
-      "Cache verification locally and re-check on app launch (API limit is 60 req/min per IP)."
+      "Cache verification locally and re-check on app launch (API limit is 60 req/min per IP).",
+      "If your listing advertises a free trial (trialDays > 0), remember trials are creator-managed inside your app — DimeStall license verification reports active lifetime keys only."
     );
 
     if (input.framework === "python_cli" || input.framework === "python_fastapi") {

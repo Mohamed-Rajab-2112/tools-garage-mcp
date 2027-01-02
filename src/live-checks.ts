@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { loadStoredCredential } from "./auth-store.js";
 import { normalizeIssuer } from "./knowledge.js";
 
 const LICENSE_KEY_REGEX = /^[^\s\x00-\x1f]{4,256}$/;
@@ -147,6 +148,7 @@ export interface TestWebhookResult {
   httpStatus: number | null;
   latencyMs: number;
   usedSyntheticSecret: boolean;
+  hint?: string;
   requestHeadersSent: Record<string, string>;
   responseBodyPreview: string | null;
   checks: Array<{ check: string; passed: boolean; detail: string }>;
@@ -304,12 +306,18 @@ export async function testFulfillmentWebhook(
   const checks: TestWebhookResult["checks"] = [];
 
   const statusPassed = res.status >= 200 && res.status < 300;
+  const synthetic401Hint =
+    res.status === 401 && usedSyntheticSecret
+      ? "Note: webhookSecret was omitted, so a random synthetic test secret was used — pass webhookSecret matching your local server's DS_FULFILLMENT_SECRET (or DS_WEBHOOK_SECRET)."
+      : undefined;
   checks.push({
     check: "http_status_2xx",
     passed: statusPassed,
     detail: statusPassed
       ? `Returned HTTP ${res.status}.`
-      : `Expected HTTP 200 OK, received HTTP ${res.status}.`,
+      : synthetic401Hint
+        ? `Expected HTTP 200 OK, received HTTP ${res.status}. ${synthetic401Hint}`
+        : `Expected HTTP 200 OK, received HTTP ${res.status}.`,
   });
 
   const latencyPassed = latencyMs <= 8000;
@@ -319,7 +327,7 @@ export async function testFulfillmentWebhook(
     detail: `Responded in ${latencyMs}ms (DimeStall enforces an 8000ms timeout).`,
   });
 
-  if (eventType === "purchase.provision_key") {
+  if (eventType === "purchase.provision_key" && statusPassed) {
     let parsed: Record<string, unknown> | null = null;
     try {
       parsed = JSON.parse(bodyText) as Record<string, unknown>;
@@ -376,6 +384,7 @@ export async function testFulfillmentWebhook(
     httpStatus: res.status,
     latencyMs,
     usedSyntheticSecret,
+    ...(synthetic401Hint ? { hint: synthetic401Hint } : {}),
     requestHeadersSent: headers,
     responseBodyPreview: preview,
     checks,
@@ -419,8 +428,10 @@ export async function checkKeyPoolStatus(params: {
   toolSlug: string;
   issuer?: string;
   creatorApiKey?: string;
+  credentialsFilePath?: string;
   fetchImpl?: typeof fetch;
 }) {
+  const issuer = normalizeIssuer(params.issuer);
   const apiKey = (
     params.creatorApiKey ??
     process.env.DIMESTALL_CREATOR_API_KEY ??
@@ -428,15 +439,24 @@ export async function checkKeyPoolStatus(params: {
   ).trim();
 
   if (!apiKey) {
+    const stored = loadStoredCredential(issuer, params.credentialsFilePath);
+    const hasActiveStoredToken =
+      Boolean(stored?.apiKey) &&
+      (!stored?.expiresAt || Date.parse(stored.expiresAt) > Date.now());
+    const storedScopes =
+      stored?.scopes && stored.scopes.length > 0
+        ? stored.scopes.join(", ")
+        : "listings:read, listings:write";
+
     return {
       ok: false,
       error: "CREATOR_API_KEY_NOT_SET",
-      message:
-        "DIMESTALL_CREATOR_API_KEY is not set in the MCP server environment. For safety, this MCP reads Studio API keys strictly from your local environment variable rather than accepting raw secrets in tool prompts.",
+      message: hasActiveStoredToken
+        ? `You are connected to ${issuer} via a 24h draft-only token (${storedScopes}), which does not include Creator Key Pool access. To inspect key pool stock, create a Studio API key with 'keys:read' scope at ${issuer}/studio/api-keys and set DIMESTALL_CREATOR_API_KEY in your local MCP environment.`
+        : `DIMESTALL_CREATOR_API_KEY is not set in the MCP server environment. Create a Studio API key with 'keys:read' scope at ${issuer}/studio/api-keys and set DIMESTALL_CREATOR_API_KEY locally (for safety, raw secrets are never accepted in tool prompts).`,
     };
   }
 
-  const issuer = normalizeIssuer(params.issuer);
   const slug = params.toolSlug.trim().toLowerCase();
   const fetchImpl = params.fetchImpl ?? globalThis.fetch;
 

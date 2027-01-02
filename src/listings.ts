@@ -95,7 +95,81 @@ export interface NormalizedListingDraft {
   changelog?: string;
 }
 
+export interface ListingDroppedField {
+  field: string;
+  value: string;
+  reason: string;
+}
+
 const MAX_PREFILL_BYTES = 4096;
+
+function collectListingInputDiagnostics(
+  input: Partial<ListingDraftInput>,
+  options: { checkDefaultPrice?: boolean } = {}
+): { warnings: string[]; droppedFields: ListingDroppedField[] } {
+  const warnings: string[] = [];
+  const droppedFields: ListingDroppedField[] = [];
+
+  if (
+    options.checkDefaultPrice &&
+    input.priceUsd === undefined &&
+    input.priceCents === undefined
+  ) {
+    warnings.push(
+      "priceUsd / priceCents was omitted, so the default one-time price of $9.99 (999 cents) was applied. Confirm the exact price ($5.99–$50.00) with the creator before submitting for review."
+    );
+  }
+
+  const httpsUrlFields: Array<
+    [
+      keyof Pick<
+        ListingDraftInput,
+        | "externalUrl"
+        | "launchUrl"
+        | "chromeWebStore"
+        | "playStore"
+        | "appStore"
+        | "keyRedemptionUrl"
+      >,
+      string | undefined,
+    ]
+  > = [
+    ["externalUrl", input.externalUrl],
+    ["launchUrl", input.launchUrl],
+    ["chromeWebStore", input.chromeWebStore],
+    ["playStore", input.playStore],
+    ["appStore", input.appStore],
+    ["keyRedemptionUrl", input.keyRedemptionUrl],
+  ];
+
+  for (const [field, raw] of httpsUrlFields) {
+    if (typeof raw === "string" && raw.trim().length > 0 && !sanitizeHttpsUrl(raw)) {
+      const value = raw.trim().slice(0, 200);
+      const reason =
+        "Storefront URLs must use https:// without embedded credentials (localhost is only allowed in allowedRedirectUris).";
+      droppedFields.push({ field, value, reason });
+      warnings.push(`${field} "${value}" was ignored: ${reason}`);
+    }
+  }
+
+  if (Array.isArray(input.allowedRedirectUris)) {
+    for (const rawUri of input.allowedRedirectUris) {
+      if (
+        typeof rawUri === "string" &&
+        rawUri.trim().length > 0 &&
+        !sanitizeRedirectUri(rawUri)
+      ) {
+        const value = rawUri.trim().slice(0, 200);
+        const reason =
+          "Redirect URIs must use https://, http://localhost, http://127.0.0.1, or a custom native URI scheme (e.g. myapp://callback).";
+        droppedFields.push({ field: "allowedRedirectUris", value, reason });
+        warnings.push(`allowedRedirectUris entry "${value}" was ignored: ${reason}`);
+      }
+    }
+  }
+
+  return { warnings, droppedFields };
+}
 
 function sanitizeHttpsUrl(raw?: string | null): string | undefined {
   if (!raw || typeof raw !== "string") return undefined;
@@ -352,6 +426,9 @@ export function prepareListingDraft(
   issuerInput?: string
 ) {
   const issuer = normalizeIssuer(issuerInput);
+  const diagnostics = collectListingInputDiagnostics(input, {
+    checkDefaultPrice: true,
+  });
   const draft = normalizeListingDraftInput(input);
   const token = encodePrefillToken(draft);
   const prefillUrl = `${issuer}/studio/new?prefill=${token}`;
@@ -384,6 +461,10 @@ export function prepareListingDraft(
     draft,
     prefillUrl,
     complianceNotes: draft.complianceNotes,
+    ...(diagnostics.warnings.length > 0 ? { warnings: diagnostics.warnings } : {}),
+    ...(diagnostics.droppedFields.length > 0
+      ? { droppedFields: diagnostics.droppedFields }
+      : {}),
     missingForDraft,
     missingForReview: [
       "App Logo (1:1 square, ≥256×256 PNG/JPG/WebP)",
@@ -794,6 +875,9 @@ export async function createListingDraft(params: {
     return { ok: false, error: auth.reason, message: auth.message };
   }
 
+  const diagnostics = collectListingInputDiagnostics(params.draft, {
+    checkDefaultPrice: true,
+  });
   const normalized = normalizeListingDraftInput(params.draft);
   const fetchImpl = params.fetchImpl ?? globalThis.fetch;
 
@@ -882,6 +966,10 @@ export async function createListingDraft(params: {
     mediaStatus: data.mediaStatus ?? null,
     editUrl: String(data.editUrl || `${auth.issuer}/studio/apps/${slug}/edit`),
     complianceNotes: normalized.complianceNotes,
+    ...(diagnostics.warnings.length > 0 ? { warnings: diagnostics.warnings } : {}),
+    ...(diagnostics.droppedFields.length > 0
+      ? { droppedFields: diagnostics.droppedFields }
+      : {}),
     nextSteps: [
       data.oauthClient
         ? "Your immutable OAuth clientId is ready above — call `generate_integration_plan` with this clientId to wire up Sign in with Dimestall right now."
@@ -905,8 +993,9 @@ export async function updateListingDraft(params: {
   }
 
   const slug = params.toolSlug.trim().toLowerCase();
-  const body: Record<string, string> = {};
+  const body: Record<string, string | null> = {};
   const p = params.patch;
+  const diagnostics = collectListingInputDiagnostics(p);
 
   if (p.title !== undefined) body.title = p.title.trim().slice(0, 80);
   if (p.tagline !== undefined) body.tagline = p.tagline.trim().slice(0, 160);
@@ -933,12 +1022,50 @@ export async function updateListingDraft(params: {
         : Math.round((p.priceUsd ?? 9.99) * 100);
     body.priceCents = String(Math.min(5000, Math.max(599, cents)));
   }
+  if (p.compareAtPriceCents !== undefined || p.compareAtPriceUsd !== undefined) {
+    if (p.compareAtPriceCents === null || p.compareAtPriceUsd === null) {
+      body.compareAtPriceCents = null;
+    } else {
+      const compareCents =
+        typeof p.compareAtPriceCents === "number" &&
+        Number.isFinite(p.compareAtPriceCents)
+          ? Math.round(p.compareAtPriceCents)
+          : typeof p.compareAtPriceUsd === "number" &&
+              Number.isFinite(p.compareAtPriceUsd)
+            ? Math.round(p.compareAtPriceUsd * 100)
+            : null;
+      if (compareCents !== null && compareCents > 0 && compareCents <= 50000) {
+        body.compareAtPriceCents = String(compareCents);
+      }
+    }
+  }
+  if (p.deliveryType !== undefined) body.deliveryType = p.deliveryType;
   if (p.licenseType !== undefined) body.licenseType = p.licenseType;
   if (p.keyProvisioningMode !== undefined) {
     body.keyProvisioningMode = p.keyProvisioningMode;
   }
-  const ext = sanitizeHttpsUrl(p.externalUrl);
-  if (ext) body.externalUrl = ext;
+  if (p.externalUrl === "") {
+    body.externalUrl = "";
+  } else {
+    const ext = sanitizeHttpsUrl(p.externalUrl);
+    if (ext) body.externalUrl = ext;
+  }
+  if (p.launchUrl === "") {
+    body.launchUrl = "";
+  } else {
+    const launch = sanitizeHttpsUrl(p.launchUrl);
+    if (launch) body.launchUrl = launch;
+  }
+  if (p.allowedRedirectUris !== undefined) {
+    const cleanRedirects = [
+      ...new Set(
+        p.allowedRedirectUris
+          .map(sanitizeRedirectUri)
+          .filter((u): u is string => Boolean(u))
+      ),
+    ].slice(0, 10);
+    body.allowedRedirectUris = cleanRedirects.join("\n");
+  }
   const cws = sanitizeHttpsUrl(p.chromeWebStore);
   if (cws) body.chromeWebStore = cws;
   const play = sanitizeHttpsUrl(p.playStore);
@@ -977,12 +1104,31 @@ export async function updateListingDraft(params: {
     };
   }
 
+  const tool = (data.tool ?? {}) as Record<string, unknown>;
+  const updatedSlug = String(tool.slug || slug);
+
   return {
     ok: true,
     issuer: auth.issuer,
-    tool: data.tool,
+    status: String(tool.status || "draft"),
+    tool: {
+      id: tool.id,
+      slug: updatedSlug,
+      title: tool.title,
+      tagline: tool.tagline,
+      deliveryType: tool.deliveryType,
+      priceCents: tool.priceCents,
+      compareAtPriceCents: tool.compareAtPriceCents ?? null,
+      trialDays: tool.trialDays ?? 0,
+      platforms: tool.platforms ?? [],
+    },
+    oauthClient: data.oauthClient ?? null,
     mediaStatus: data.mediaStatus ?? null,
-    editUrl: String(data.editUrl || `${auth.issuer}/studio/apps/${slug}/edit`),
+    editUrl: String(data.editUrl || `${auth.issuer}/studio/apps/${updatedSlug}/edit`),
+    ...(diagnostics.warnings.length > 0 ? { warnings: diagnostics.warnings } : {}),
+    ...(diagnostics.droppedFields.length > 0
+      ? { droppedFields: diagnostics.droppedFields }
+      : {}),
   };
 }
 
@@ -992,6 +1138,8 @@ export async function uploadListingMedia(params: {
   logoPath?: string;
   coverPath?: string;
   screenshotPaths?: string[];
+  screenshotTitles?: string[];
+  screenshotCaptions?: string[];
   creatorApiKey?: string;
   credentialsFilePath?: string;
   fetchImpl?: typeof fetch;
@@ -1091,6 +1239,27 @@ export async function uploadListingMedia(params: {
       message:
         "One or more local images failed safety or dimension checks before upload. No bytes were transmitted.",
     };
+  }
+
+  if (params.screenshotPaths && params.screenshotPaths.length > 0) {
+    if (params.screenshotTitles && params.screenshotTitles.length > 0) {
+      form.append(
+        "screenshotTitles",
+        JSON.stringify(
+          params.screenshotTitles.slice(0, 4).map((t) => String(t).trim().slice(0, 80))
+        )
+      );
+    }
+    if (params.screenshotCaptions && params.screenshotCaptions.length > 0) {
+      form.append(
+        "screenshotCaptions",
+        JSON.stringify(
+          params.screenshotCaptions
+            .slice(0, 4)
+            .map((c) => String(c).trim().slice(0, 200))
+        )
+      );
+    }
   }
 
   const slug = params.toolSlug.trim().toLowerCase();

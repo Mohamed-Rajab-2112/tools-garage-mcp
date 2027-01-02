@@ -1,7 +1,7 @@
 export const DEFAULT_ISSUER = "https://dimestall.com";
 
 export const MCP_SERVER_NAME = "@dimestall/mcp";
-export const MCP_SERVER_VERSION = "0.4.0";
+export const MCP_SERVER_VERSION = "0.4.1";
 
 export type ApiReferenceTopic =
   | "oidc_endpoints"
@@ -110,7 +110,12 @@ Authorization: Bearer <access_token>
 
 ## Offline vs. Live Checks
 - **Offline (Zero Latency):** Verify the RS256 JWT locally via \`${issuer}/.well-known/jwks.json\` (or \`dsServer.verifyToken()\`) and inspect \`claims.ds_entitlement?.licensed\`.
-- **Live (Instant 48h Refunds):** Call \`GET /api/v1/entitlements/check\` (or \`dsAuth.getEntitlement({ forceRefresh: true })\` / \`dsServer.checkEntitlement()\`) on app launch or subscribe to signed \`purchase.refunded\` webhooks so 48-hour refunds revoke access immediately.`;
+- **Live (Instant 48h Refunds):** Call \`GET /api/v1/entitlements/check\` (or \`dsAuth.getEntitlement({ forceRefresh: true })\` / \`dsServer.checkEntitlement()\`) on app launch or subscribe to signed \`purchase.refunded\` webhooks so 48-hour refunds revoke access immediately.
+
+## Creator-Managed Free Trials (\`trialDays\`)
+- \`trialDays\` (\`0–90\`) and \`trialSummary\` on your listing are **storefront metadata** that tell buyers how your free trial works.
+- \`GET /api/v1/entitlements/check\` reports **active lifetime license ownership only** (\`ownershipSource: "purchase" | "free_claim" | "creator"\`) — Dimestall does **not** track or expire free trials on your behalf.
+- Your app enforces the free-trial window (e.g. local first-launch timestamp, server trial window, or limited free tier) and unlocks permanent Pro features once \`active === true\` (or \`POST /api/v1/licenses/verify\` returns \`valid: true\`).`;
 
     case "license_verify":
       return `# Managed License Keys (\`ds_managed\`)
@@ -152,6 +157,8 @@ Ideal for zero-code setup via CSV upload in **Creator Studio → Keys & Licensin
 - Refunded keys are permanently marked \`refunded\` (never auto-reused).
 
 ## Creator API Endpoints (\`Authorization: Bearer ds_sk_...\`)
+> **Path Note:** Creator Key Pool endpoints live under \`/api/creator/...\` (unversioned, no \`/v1\` prefix), unlike public OAuth, entitlement, and license verification endpoints which live under \`/api/v1/...\`.
+
 1. **Upload keys (up to 5,000 per call, scope \`keys:write\`):**
    \`POST ${issuer}/api/creator/tools/<your-app-slug>/keys/pool/upload\`
    Body: \`{ "batchLabel": "release-v2.0", "keysText": "KEY-1\\nKEY-2\\nKEY-3" }\`

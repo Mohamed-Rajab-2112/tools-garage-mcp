@@ -67,6 +67,7 @@ export {
   updateListingDraft,
   uploadListingMedia,
   type ListingDraftInput,
+  type ListingDroppedField,
   type NormalizedListingDraft,
   type ListingMediaKind,
   type LocalImageValidationResult,
