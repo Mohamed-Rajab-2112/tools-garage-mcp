@@ -1,6 +1,11 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
+  fetchCreatorWhoami,
+  pollDeviceAuth,
+  startDeviceAuth,
+} from "./auth-store.js";
+import {
   getApiReferenceDoc,
   getResourceDocument,
   MCP_SERVER_NAME,
@@ -8,6 +13,15 @@ import {
   normalizeIssuer,
   type ApiReferenceTopic,
 } from "./knowledge.js";
+import {
+  createListingDraft,
+  listMyListings,
+  prepareListingDraft,
+  updateListingDraft,
+  uploadListingMedia,
+  VALID_LISTING_CATEGORIES,
+  VALID_LISTING_PLATFORMS,
+} from "./listings.js";
 import {
   checkKeyPoolStatus,
   testFulfillmentWebhook,
@@ -21,10 +35,12 @@ import {
 import { validateIntegrationConfig } from "./validators.js";
 
 export interface DimeStallMcpServerOptions {
-  /** Default DimeStall issuer origin (defaults to DIMESTALL_ISSUER or https://dimestall.com). */
+  /** Default DimeStall issuer origin (defaults to DIMESTALL_ISSUER or https://dimestall.com). Authenticated calls are strictly pinned to this origin. */
   issuer?: string;
-  /** Optional Studio API key override for testing (otherwise read strictly from process.env.DIMESTALL_CREATOR_API_KEY). */
+  /** Optional Studio API key override for testing (otherwise read strictly from process.env.DIMESTALL_CREATOR_API_KEY or ~/.config/dimestall/credentials.json). */
   creatorApiKey?: string;
+  /** Optional custom credentials file path (primarily for isolated tests). */
+  credentialsFilePath?: string;
   /** Allow test_fulfillment_webhook to target non-localhost URLs (defaults to false for SSRF safety). */
   allowRemoteWebhookTest?: boolean;
   /** Custom fetch implementation for unit tests or proxies. */
@@ -119,7 +135,7 @@ export function createDimeStallMcpServer(
         prompts: {},
       },
       instructions:
-        "DimeStall Setup Assistant (read-only local MCP). Always inspect the developer's project first, recommend a compliant integration method (Android/iOS mobile store apps MUST use Sign in with DimeStall via OIDC), generate copy-ready code, and let the user review every file edit in their IDE. Never hardcode secrets.",
+        "DimeStall Setup & Listing Assistant (safe local MCP). Inspect the developer's project first, enforce store compliance (Android/iOS mobile store apps MUST use Sign in with DimeStall via OIDC), and ask only the few missing questions (price, optional free trial, URLs). For listings: either generate a zero-auth Magic Prefill Link via `prepare_listing_draft`, or—if the user opts in via 24h Draft-Only `connect_dimestall_account`—create a private Draft via `create_listing_draft`, optionally upload local repo images via `upload_listing_media`, wire up integration using the returned OAuth clientId, and hand the user their Creator Studio edit URL to preview and click Submit for Review. Never hardcode secrets.",
     }
   );
 
@@ -425,13 +441,9 @@ export function createDimeStallMcpServer(
     {
       title: "Check Creator Key Pool Stock (Read-Only)",
       description:
-        "Opt-in live read-only check. Inspects available, assigned, and refunded key counts for your Creator Key Pool using DIMESTALL_CREATOR_API_KEY from your local MCP environment (never accepts raw API keys in prompts).",
+        "Opt-in live read-only check. Inspects available, assigned, and refunded key counts for your Creator Key Pool using DIMESTALL_CREATOR_API_KEY from your local MCP environment. Strictly origin-pinned to the configured DimeStall issuer (never sends credentials to untrusted hosts).",
       inputSchema: {
         toolSlug: z.string().describe("Your DimeStall app URL slug."),
-        issuer: z
-          .string()
-          .optional()
-          .describe("Optional DimeStall origin (defaults to https://dimestall.com)."),
       },
       annotations: {
         readOnlyHint: true,
@@ -440,11 +452,376 @@ export function createDimeStallMcpServer(
         openWorldHint: true,
       },
     },
-    async ({ toolSlug, issuer }) => {
+    async ({ toolSlug }) => {
       const result = await checkKeyPoolStatus({
         toolSlug,
-        issuer: issuer ?? defaultIssuer,
+        issuer: defaultIssuer,
         creatorApiKey: options.creatorApiKey,
+        fetchImpl,
+      });
+      return jsonContent(result);
+    }
+  );
+
+  // ---------------------------------------------------------------------------
+  // LISTING FAST-TRACK TOOLS (1 offline zero-auth + 6 opt-in origin-pinned)
+  // ---------------------------------------------------------------------------
+
+  const LISTING_PLATFORM_Z = z.enum(VALID_LISTING_PLATFORMS);
+  const LISTING_CATEGORY_Z = z.enum(VALID_LISTING_CATEGORIES);
+  const LISTING_DELIVERY_Z = z.enum(["companion_oauth", "external_license"]);
+  const LISTING_KEY_MODE_Z = z.enum([
+    "ds_managed",
+    "creator_key_pool",
+    "creator_fulfillment_webhook",
+  ]);
+
+  const listingFieldsShape = {
+    title: z.string().min(2).max(80).describe("App display name."),
+    slug: z
+      .string()
+      .optional()
+      .describe("Optional URL slug (auto-derived from title if omitted)."),
+    tagline: z
+      .string()
+      .min(5)
+      .max(160)
+      .describe("Short 1-sentence value pitch."),
+    descriptionMd: z
+      .string()
+      .min(10)
+      .max(4000)
+      .describe("Clear markdown description of what the app does."),
+    category: LISTING_CATEGORY_Z.optional().describe("Dimestall catalog category."),
+    tags: z.array(z.string()).max(8).optional().describe("Up to 6 short tags."),
+    priceUsd: z
+      .number()
+      .min(5.99)
+      .max(50)
+      .optional()
+      .describe("One-time USD price ($5.99–$50.00). Defaults to $9.99."),
+    priceCents: z
+      .number()
+      .int()
+      .min(599)
+      .max(5000)
+      .optional()
+      .describe("Optional exact price in cents (599–5000)."),
+    compareAtPriceUsd: z
+      .number()
+      .optional()
+      .describe("Optional regular/before-discount USD anchor."),
+    deliveryType: LISTING_DELIVERY_Z.optional().describe(
+      "companion_oauth (Sign in with Dimestall — required for Android/iOS) or external_license."
+    ),
+    keyProvisioningMode: LISTING_KEY_MODE_Z.optional().describe(
+      "For external_license: ds_managed | creator_key_pool | creator_fulfillment_webhook."
+    ),
+    licenseType: z
+      .enum(["personal", "commercial"])
+      .optional()
+      .describe("License scope (personal or commercial)."),
+    platforms: z
+      .array(LISTING_PLATFORM_Z)
+      .min(1)
+      .max(8)
+      .describe("Supported platforms (web, pwa_mobile, chrome, android, ios, macos, windows, linux)."),
+    trialDays: z
+      .number()
+      .int()
+      .min(0)
+      .max(90)
+      .optional()
+      .describe("Optional creator-managed free trial duration in days (0 = no trial)."),
+    trialSummary: z
+      .string()
+      .max(240)
+      .optional()
+      .describe("Short note explaining what the free trial includes."),
+    features: z
+      .array(z.string())
+      .max(6)
+      .optional()
+      .describe("Up to 6 concise feature bullets."),
+    fullIncludes: z
+      .array(z.string())
+      .max(6)
+      .optional()
+      .describe("What buyers unlock permanently."),
+    privacySummary: z
+      .string()
+      .max(240)
+      .optional()
+      .describe("Short privacy guarantee (e.g. local-first, no third-party ad tracking)."),
+    changelog: z.string().max(1200).optional().describe("Initial release notes."),
+    externalUrl: z
+      .string()
+      .optional()
+      .describe("Primary HTTPS web app or download URL."),
+    launchUrl: z
+      .string()
+      .optional()
+      .describe("Optional HTTPS app launch URL for OAuth apps."),
+    chromeWebStore: z
+      .string()
+      .optional()
+      .describe("Optional Chrome Web Store HTTPS URL."),
+    playStore: z
+      .string()
+      .optional()
+      .describe("Optional Google Play Store HTTPS URL."),
+    appStore: z
+      .string()
+      .optional()
+      .describe("Optional Apple App Store HTTPS URL."),
+    allowedRedirectUris: z
+      .array(z.string())
+      .max(10)
+      .optional()
+      .describe("Allowed OAuth callback URLs (HTTPS, localhost, or native URI scheme)."),
+    keyRedemptionUrl: z
+      .string()
+      .optional()
+      .describe("Optional HTTPS license redemption URL for external_license apps."),
+    keyRedemptionInstructions: z
+      .string()
+      .max(1000)
+      .optional()
+      .describe("Optional activation instructions shown to buyers."),
+  };
+
+  server.registerTool(
+    "prepare_listing_draft",
+    {
+      title: "Prepare Listing Draft & Zero-Auth Prefill Link",
+      description:
+        "Offline read-only tool (zero auth required). Validates and normalizes listing fields from the developer's repository against Dimestall pricing, category, and mobile store compliance rules, and emits a 1-click Magic Prefill Link (/studio/new?prefill=...) so the seller can open their browser with the form already filled.",
+      inputSchema: listingFieldsShape,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const result = prepareListingDraft(args, defaultIssuer);
+      return jsonContent(result);
+    }
+  );
+
+  server.registerTool(
+    "connect_dimestall_account",
+    {
+      title: "Connect DimeStall Creator Studio (24h Draft-Only)",
+      description:
+        "Opt-in 1-click browser authorization (Device-Code flow, origin-pinned to your configured DimeStall issuer). Returns a clickable verification URL and 8-character code (DIME-XXXX). Approving in the browser mints a 24-hour auto-expiring, draft-only token (listings:read + listings:write) that cannot publish live or touch payouts/account settings.",
+      inputSchema: {
+        clientName: z
+          .string()
+          .min(2)
+          .max(80)
+          .optional()
+          .describe("Friendly label for your IDE/agent (e.g. 'Cursor', 'Claude Code', 'Antigravity')."),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async ({ clientName }) => {
+      const result = await startDeviceAuth({
+        issuer: defaultIssuer,
+        clientName: clientName || "@dimestall/mcp",
+        fetchImpl,
+      });
+      return jsonContent(result);
+    }
+  );
+
+  server.registerTool(
+    "check_dimestall_connection",
+    {
+      title: "Check or Complete DimeStall Connection",
+      description:
+        "Origin-pinned status & pairing tool. Pass `deviceCode` right after the user approves /studio/connect in their browser to store the 24h draft-only token safely on disk (0o600, never echoed into chat), OR omit `deviceCode` to check your current connected Creator Studio account and token expiry.",
+      inputSchema: {
+        deviceCode: z
+          .string()
+          .min(32)
+          .max(128)
+          .optional()
+          .describe("Device code returned by connect_dimestall_account."),
+      },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ deviceCode }) => {
+      if (deviceCode) {
+        const result = await pollDeviceAuth({
+          issuer: defaultIssuer,
+          deviceCode,
+          credentialsFilePath: options.credentialsFilePath,
+          fetchImpl,
+        });
+        return jsonContent(result);
+      }
+      const status = await fetchCreatorWhoami({
+        defaultIssuer,
+        creatorApiKey: options.creatorApiKey,
+        credentialsFilePath: options.credentialsFilePath,
+        fetchImpl,
+      });
+      return jsonContent(status);
+    }
+  );
+
+  server.registerTool(
+    "list_my_listings",
+    {
+      title: "List My DimeStall Listings (Read-Only)",
+      description:
+        "Opt-in origin-pinned read of your Creator Studio apps, statuses, OAuth clientIds, media completeness, and Studio edit links. Requires listings:read scope.",
+      inputSchema: {},
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async () => {
+      const result = await listMyListings({
+        defaultIssuer,
+        creatorApiKey: options.creatorApiKey,
+        credentialsFilePath: options.credentialsFilePath,
+        fetchImpl,
+      });
+      return jsonContent(result);
+    }
+  );
+
+  server.registerTool(
+    "create_listing_draft",
+    {
+      title: "Create Private DimeStall Listing Draft",
+      description:
+        "Opt-in origin-pinned draft creation (strictly Draft-Only — NEVER publishes live or submits for review). Creates a private Draft in Creator Studio, immediately returns your immutable OAuth clientId for SDK integration, and returns the Studio edit URL so the seller can visually preview and click Submit for Review. Requires listings:write scope.",
+      inputSchema: listingFieldsShape,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      const result = await createListingDraft({
+        defaultIssuer,
+        draft: args,
+        creatorApiKey: options.creatorApiKey,
+        credentialsFilePath: options.credentialsFilePath,
+        fetchImpl,
+      });
+      return jsonContent(result);
+    }
+  );
+
+  server.registerTool(
+    "update_listing_draft",
+    {
+      title: "Update Private DimeStall Listing Draft",
+      description:
+        "Opt-in origin-pinned draft update (only edits draft or rejected listings — live published apps are strictly protected). Updates copy, pricing, trial, platforms, or URLs on an existing draft. Requires listings:write scope.",
+      inputSchema: {
+        toolSlug: z.string().min(2).max(64).describe("Slug of your existing draft app."),
+        title: listingFieldsShape.title.optional(),
+        tagline: listingFieldsShape.tagline.optional(),
+        descriptionMd: listingFieldsShape.descriptionMd.optional(),
+        category: listingFieldsShape.category,
+        tags: listingFieldsShape.tags,
+        priceUsd: listingFieldsShape.priceUsd,
+        priceCents: listingFieldsShape.priceCents,
+        licenseType: listingFieldsShape.licenseType,
+        keyProvisioningMode: listingFieldsShape.keyProvisioningMode,
+        platforms: listingFieldsShape.platforms.optional(),
+        trialDays: listingFieldsShape.trialDays,
+        trialSummary: listingFieldsShape.trialSummary,
+        features: listingFieldsShape.features,
+        fullIncludes: listingFieldsShape.fullIncludes,
+        privacySummary: listingFieldsShape.privacySummary,
+        changelog: listingFieldsShape.changelog,
+        externalUrl: listingFieldsShape.externalUrl,
+        chromeWebStore: listingFieldsShape.chromeWebStore,
+        playStore: listingFieldsShape.playStore,
+        appStore: listingFieldsShape.appStore,
+        keyRedemptionUrl: listingFieldsShape.keyRedemptionUrl,
+        keyRedemptionInstructions: listingFieldsShape.keyRedemptionInstructions,
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ toolSlug, ...patch }) => {
+      const result = await updateListingDraft({
+        defaultIssuer,
+        toolSlug,
+        patch,
+        creatorApiKey: options.creatorApiKey,
+        credentialsFilePath: options.credentialsFilePath,
+        fetchImpl,
+      });
+      return jsonContent(result);
+    }
+  );
+
+  server.registerTool(
+    "upload_listing_media",
+    {
+      title: "Upload Local Images to DimeStall Draft",
+      description:
+        "Opt-in origin-pinned local media upload for a draft/rejected listing. Validates PNG/JPEG/WebP magic bytes, non-sensitive file paths, and exact Dimestall dimensions locally BEFORE transmitting (logo: 1:1 >=256px <=2MB; cover & screenshots: 16:9 >=960x540 <=5MB). Requires listings:write scope.",
+      inputSchema: {
+        toolSlug: z.string().min(2).max(64).describe("Slug of your existing draft app."),
+        logoPath: z
+          .string()
+          .optional()
+          .describe("Local path to a 1:1 PNG/JPG/WebP app logo (>=256x256)."),
+        coverPath: z
+          .string()
+          .optional()
+          .describe("Local path to a 16:9 PNG/JPG/WebP cover image (>=960x540)."),
+        screenshotPaths: z
+          .array(z.string())
+          .max(4)
+          .optional()
+          .describe("Up to 4 local paths to 16:9 PNG/JPG/WebP screenshots (>=960x540)."),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: true,
+      },
+    },
+    async (args) => {
+      const result = await uploadListingMedia({
+        defaultIssuer,
+        toolSlug: args.toolSlug,
+        logoPath: args.logoPath,
+        coverPath: args.coverPath,
+        screenshotPaths: args.screenshotPaths,
+        creatorApiKey: options.creatorApiKey,
+        credentialsFilePath: options.credentialsFilePath,
         fetchImpl,
       });
       return jsonContent(result);
@@ -623,6 +1000,50 @@ export function createDimeStallMcpServer(
               "1. Call `test_fulfillment_webhook` with `eventType: 'purchase.provision_key'` and `dryRun: true` (ask me for my local test secret if my dev server uses a specific `DS_FULFILLMENT_SECRET`).",
               "2. Also test `eventType: 'purchase.refunded'` to confirm my 48-hour refund revocation handler returns HTTP 200.",
               "3. Summarize every check (HMAC verification, latency < 8s, licenseKey schema) and suggest fixes if any check fails.",
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          },
+        },
+      ],
+    })
+  );
+
+  server.registerPrompt(
+    "publish-dimestall-app",
+    {
+      title: "Draft & Publish App on DimeStall from This Repo",
+      description:
+        "Inspects your project repository, asks only the 2–3 missing decisions (price, trial, URL), creates a private Draft (or zero-auth Magic Prefill Link), optionally uploads local images, and wires up Dimestall SDK integration using the returned OAuth clientId.",
+      argsSchema: {
+        priceUsd: z
+          .string()
+          .optional()
+          .describe("Optional target one-time USD price ($5.99–$50.00)."),
+        appUrl: z
+          .string()
+          .optional()
+          .describe("Optional live website or store URL."),
+      },
+    },
+    async ({ priceUsd, appUrl }) => ({
+      messages: [
+        {
+          role: "user" as const,
+          content: {
+            type: "text" as const,
+            text: [
+              "Help me create my DimeStall app listing directly from this project with minimal effort.",
+              priceUsd ? `Target one-time price: $${priceUsd}` : "",
+              appUrl ? `App/Store URL: ${appUrl}` : "",
+              "",
+              "Please follow this workflow:",
+              "1. Inspect my repository (README.md, package.json, manifest.json, pubspec.yaml, icons, screenshots) to infer app title, tagline, description, category, platforms, privacy model, and features.",
+              "2. Ask me ONLY the few missing questions in one short message: (a) one-time price ($5.99–$50), (b) optional free trial days (0/3/7/14/30), (c) live website or store URL if not found in the repo, and (d) whether I prefer a zero-auth Magic Prefill Link (`prepare_listing_draft`) or creating the private Draft directly (`connect_dimestall_account` -> `create_listing_draft`).",
+              "3. If creating a Draft directly: call `check_dimestall_connection` first; if not connected, call `connect_dimestall_account`, show me the verification URL + DIME-XXXX code (24h draft-only token), wait for my confirmation, then call `check_dimestall_connection` with `deviceCode` and create the draft via `create_listing_draft`.",
+              "4. If valid local PNG/JPG/WebP logo/cover/screenshots exist in the repo, offer to upload them via `upload_listing_media`.",
+              "5. If DimeStall auth/licensing isn't integrated in this codebase yet, immediately call `generate_integration_plan` using the real `oauthClient.clientId` returned by `create_listing_draft`.",
+              "6. Finish by giving me my Creator Studio edit URL (`/studio/apps/<slug>/edit`) so I can visually preview the storefront card, optionally click Generate Cover, and click Submit for Review myself.",
             ]
               .filter(Boolean)
               .join("\n"),

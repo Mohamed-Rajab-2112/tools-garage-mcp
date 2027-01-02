@@ -1,7 +1,7 @@
 export const DEFAULT_ISSUER = "https://dimestall.com";
 
 export const MCP_SERVER_NAME = "@dimestall/mcp";
-export const MCP_SERVER_VERSION = "0.3.0";
+export const MCP_SERVER_VERSION = "0.4.0";
 
 export type ApiReferenceTopic =
   | "oidc_endpoints"
